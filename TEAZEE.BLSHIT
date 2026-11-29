@@ -5,7 +5,6 @@ local CFG = {
     MainTabName = "Main",
     GameId = 10777305926,
 
-
     LabelEsp = "Esp",
     LabelMonster = "Monster",
     LabelMonkey = "Monkey",
@@ -211,7 +210,7 @@ local CFG = {
     TasksCrankInterval = 0.02,
     TasksBatteryRetry = 1,
     AutoWinRound = "Auto win round",
-    AutoWinHoldHeight = 120,
+    AutoWinHoldHeight = 4,
     AutoWinMonsterFlySpeed = 120,
     AutoWinMonsterFlyInterval = 0.05,
     TasksRequeueDelay = 0.75,
@@ -5060,6 +5059,7 @@ end
 
 RT.autoWinClock = 0
 RT.autoWinHeight = nil
+RT.autoWinTopY = nil
 RT.autoWinScanAt = 0
 RT.autoWinActive = false
 
@@ -5086,23 +5086,31 @@ findNearestAliveMonkey = function(position)
 end
 
 local function computeAutoWinHeight()
+    local char = localPlayer.Character
+    local root = char and char:FindFirstChild(CFG.RootPartName)
+    local hrpY = root and root.Position.Y or 0
     local now = os.clock()
-    if RT.autoWinHeight and now - (RT.autoWinScanAt or 0) < 5 then
-        return RT.autoWinHeight
+    if RT.autoWinHeight and RT.autoWinTopY and now - (RT.autoWinScanAt or 0) < 5 then
+        if RT.autoWinTopY >= hrpY - 20 then
+            return RT.autoWinHeight
+        end
     end
     RT.autoWinScanAt = now
     local topY = -math.huge
     for _, object in ipairs(workspace:GetDescendants()) do
-        if object:IsA("BasePart") and object.Parent then
-            local character = object:FindFirstAncestorOfClass("Model")
-            local player = character and Players:GetPlayerFromCharacter(character)
-            if not player then
+        if object:IsA("BasePart") and object.Parent and not object:IsDescendantOf(char) then
+            local model = object:FindFirstAncestorOfClass("Model")
+            local player = model and Players:GetPlayerFromCharacter(model)
+            if not player and object.Transparency < 1 then
                 local ok, pos = pcall(function() return object.Position.Y + object.Size.Y * 0.5 end)
-                if ok and pos > topY then topY = pos end
+                if ok and pos and pos > topY then topY = pos end
             end
         end
     end
-    if topY == -math.huge then topY = 0 end
+    if topY == -math.huge or topY < hrpY - 20 then
+        topY = hrpY
+    end
+    RT.autoWinTopY = topY
     RT.autoWinHeight = topY + CFG.AutoWinHoldHeight
     return RT.autoWinHeight
 end
