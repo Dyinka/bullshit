@@ -14,15 +14,15 @@ local CFG = {
     ToggleGhost = "Show ghosts",
     ToggleEscape = "Instant escape",
     ToggleClimb = "Infinite climb",
-    ToggleStamina = "Infinite stamina",
+    ToggleStamina = "Instant stamina",
     ToggleAutoCoin = "Auto farm coins",
     ToggleGrabAura = "Grab aura",
     ToggleAutoGrab = "Auto grab",
     ToggleAutoBite = "Auto bite",
     ToggleNoStun = "No stun",
     ToggleMonsterSpeed = "Speed boost",
-    ToggleLibless = "Libless bypass",
-    ToggleAutoToken = "Auto token",
+    ToggleLibless = "Monkey libless bypass",
+    ToggleAutoToken = "Auto monkey token",
 
     HighlightFillTransparency = 0.55,
     HighlightOutlineTransparency = 0,
@@ -4998,6 +4998,7 @@ STATE.onCleanup(function()
     table.clear(coinSpots)
     clearTaskQueue()
     stopFleeDoor()
+    restoreAutoWinState()
     restoreCameraUnlock()
     restoreFaceYawBlock()
     restoreOverrides()
@@ -5059,6 +5060,7 @@ end
 RT.autoWinClock = 0
 RT.autoWinHeight = nil
 RT.autoWinScanAt = 0
+RT.autoWinActive = false
 
 findNearestAliveMonkey = function(position)
     local best = nil
@@ -5104,18 +5106,43 @@ local function computeAutoWinHeight()
     return RT.autoWinHeight
 end
 
+local function restoreAutoWinState()
+    if not RT.autoWinActive then return end
+    RT.autoWinActive = false
+    local char = localPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild(CFG.RootPartName)
+    if hum then
+        pcall(function() hum.PlatformStand = false end)
+    end
+    if root then
+        pcall(function()
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+    end
+    local cam = workspace.CurrentCamera
+    if cam and hum then
+        pcall(function()
+            if cam.CameraSubject ~= hum then cam.CameraSubject = hum end
+        end)
+    end
+end
+
 RT.driveAutoWinRound = function(delta)
-    if not S.autoWinRound then return end
     local okActive, active = pcall(RT.isRoundActive)
-    if not okActive or not active then return end
     local okFlee, flee = pcall(RT.isFleeMode)
-    if okFlee and flee then return end
+    local shouldRun = S.autoWinRound and okActive and active and not (okFlee and flee)
+    if not shouldRun then
+        restoreAutoWinState()
+        return
+    end
 
     local status = localPlayer:GetAttribute(CFG.StatusAttribute)
     local character = localPlayer.Character
     local root = character and character:FindFirstChild(CFG.RootPartName)
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if not root then return end
+    if not root or not humanoid then return end
 
     RT.autoWinClock += delta or 0
     if RT.autoWinClock < CFG.AutoWinMonsterFlyInterval then return end
@@ -5123,6 +5150,7 @@ RT.driveAutoWinRound = function(delta)
     RT.autoWinClock = 0
 
     if status == CFG.StatusMonster then
+        RT.autoWinActive = true
         local targetRoot = findNearestAliveMonkey(root.Position)
         if targetRoot then
             local offset = targetRoot.Position - root.Position
@@ -5134,24 +5162,29 @@ RT.driveAutoWinRound = function(delta)
                     root.CFrame = CFrame.new(root.Position + dir * move, root.Position + dir * move + dir)
                     root.AssemblyLinearVelocity = Vector3.zero
                     root.AssemblyAngularVelocity = Vector3.zero
-                    if humanoid then
-                        humanoid.PlatformStand = true
-                    end
+                    humanoid.PlatformStand = true
                 end)
             end
         end
         return
     end
 
-    if status ~= CFG.StatusAlive then return end
+    if status ~= CFG.StatusAlive then
+        restoreAutoWinState()
+        return
+    end
+
+    RT.autoWinActive = true
     local holdY = computeAutoWinHeight()
     local targetPos = Vector3.new(root.Position.X, holdY, root.Position.Z)
     pcall(function()
+        humanoid.PlatformStand = true
         root.CFrame = CFrame.new(targetPos)
         root.AssemblyLinearVelocity = Vector3.zero
         root.AssemblyAngularVelocity = Vector3.zero
-        if humanoid then
-            humanoid.PlatformStand = false
+        local cam = workspace.CurrentCamera
+        if cam and cam.CameraSubject ~= humanoid then
+            cam.CameraSubject = humanoid
         end
     end)
 end
