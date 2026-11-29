@@ -1,0 +1,3717 @@
+return function(CFG, Teazy)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local UserInputService = game:GetService("UserInputService")
+local localPlayer = Players.LocalPlayer
+
+local STATE = nil
+do
+    local genv = getgenv and getgenv() or _G
+    local old = genv.__monkey_esp_manual_cleanups
+    if type(old) == "table" then
+        for _, fn in ipairs(old) do pcall(fn) end
+        table.clear(old)
+    end
+    local manualCleanups = {}
+    STATE = {
+        onCleanup = function(fn) table.insert(manualCleanups, fn) end,
+        connect = function(signal, fn) return signal:Connect(fn) end,
+        alive = function() return true end,
+    }
+    genv.__monkey_esp_manual_cleanups = manualCleanups
+end
+
+local S = getgenv()[CFG.StateGlobal]
+if type(S) ~= "table" then
+    S = {}
+    getgenv()[CFG.StateGlobal] = S
+end
+S.monster = false
+S.monkey = false
+S.showGhosts = false
+S.instantEscape = false
+S.infiniteClimb = false
+S.instantStamina = false
+S.autoCoin = false
+S.grabAura = false
+S.autoGrab = false
+S.autoKillAll = false
+S.autoBite = false
+S.noStun = false
+S.monsterSpeed = false
+S.libless = false
+S.instantTasks = false
+S.autoFleeDoor = false
+S.autoToken = false
+S.autoPistol = false
+S.unlockCamera = false
+S.autoWinRound = false
+
+local function removeTab(windowObject, name)
+    if not windowObject or type(windowObject.Tabs) ~= "table" then return end
+    for index = #windowObject.Tabs, 1, -1 do
+        local item = windowObject.Tabs[index]
+        if item and item.Name == name then
+            if windowObject.ActiveTab == item then windowObject.ActiveTab = nil end
+            pcall(function() item.Button:Destroy() end)
+            pcall(function() item.Page:Destroy() end)
+            table.remove(windowObject.Tabs, index)
+        end
+    end
+end
+
+local window = Teazy.Windows[#Teazy.Windows]
+if not window or window.Destroyed or not window.Frame or window.Frame.Parent == nil then
+    window = Teazy:CreateWindow({ Title = CFG.WindowTitle })
+end
+removeTab(window, CFG.TabName)
+removeTab(window, CFG.MainTabName)
+
+local mainTab = window:CreateTab(CFG.MainTabName)
+mainTab:Label("Meow")
+window:SelectTab(mainTab)
+
+if game.GameId == CFG.GameId then
+    local tab = window:CreateTab(CFG.TabName)
+
+    tab:Label(CFG.LabelEsp)
+    tab:Toggle(CFG.ToggleMonster, S.monster, function(on) S.monster = on end)
+    tab:Toggle(CFG.ToggleMonkey, S.monkey, function(on) S.monkey = on end)
+    tab:Toggle(CFG.ToggleGhost, S.showGhosts, function(on) S.showGhosts = on end)
+
+    tab:Label(CFG.LabelMonkey)
+    tab:Toggle(CFG.ToggleEscape, S.instantEscape, function(on) S.instantEscape = on end)
+    tab:Toggle(CFG.ToggleClimb, S.infiniteClimb, function(on) S.infiniteClimb = on end)
+    tab:Toggle(CFG.ToggleLibless, S.libless, function(on) S.libless = on end)
+    tab:Toggle(CFG.ToggleInstantTasks, S.instantTasks, function(on) S.instantTasks = on end)
+    tab:Toggle(CFG.ToggleFleeDoor, S.autoFleeDoor, function(on) S.autoFleeDoor = on end)
+    tab:Toggle(CFG.ToggleAutoPistol, S.autoPistol, function(on) S.autoPistol = on end)
+    tab:Toggle(CFG.AutoWinRound, S.autoWinRound, function(on) S.autoWinRound = on end)
+
+    tab:Label(CFG.LabelMonster)
+    tab:Toggle(CFG.ToggleGrabAura, S.grabAura, function(on) S.grabAura = on end)
+    tab:Toggle(CFG.ToggleAutoGrab, S.autoGrab, function(on) S.autoGrab = on end)
+    tab:Toggle(CFG.ToggleAutoKillAll, S.autoKillAll, function(on) S.autoKillAll = on end)
+    tab:Toggle(CFG.ToggleAutoBite, S.autoBite, function(on) S.autoBite = on end)
+    tab:Toggle(CFG.ToggleNoStun, S.noStun, function(on) S.noStun = on end)
+    tab:Toggle(CFG.ToggleMonsterSpeed, S.monsterSpeed, function(on) S.monsterSpeed = on end)
+
+    tab:Label(CFG.LabelMisc)
+    tab:Toggle(CFG.ToggleUnlockCamera, S.unlockCamera, function(on) S.unlockCamera = on end)
+    tab:Toggle(CFG.ToggleStamina, S.instantStamina, function(on) S.instantStamina = on end)
+    tab:Toggle(CFG.ToggleAutoCoin, S.autoCoin, function(on) S.autoCoin = on end)
+    tab:Toggle(CFG.ToggleAutoToken, S.autoToken, function(on) S.autoToken = on end)
+end
+
+local connections = {}
+
+local function connect(signal, fn)
+    local connection = signal:Connect(fn)
+    table.insert(connections, connection)
+    return connection
+end
+
+local function ignoredPart(name)
+    for _, pattern in ipairs(CFG.IgnorePartPatterns) do
+        if string.find(name, pattern) then return true end
+    end
+    return false
+end
+
+local function hasVisiblePart(character)
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") and part.Transparency < 1 and not ignoredPart(part.Name) then
+            return true
+        end
+    end
+    return false
+end
+
+local function roleOf(player, character)
+    local status = player:GetAttribute(CFG.StatusAttribute)
+    local ghostWait = player:GetAttribute("GhostWait") == true
+        or player:GetAttribute("GhostLobby") == true
+        or player:GetAttribute("GhostWaitKind") ~= nil
+    if status == CFG.StatusMonster then return CFG.RoleMonster, status end
+    if status == CFG.StatusGhost or status == "Dead" or ghostWait then
+        return CFG.RoleGhost, status or CFG.StatusGhost
+    end
+    if CFG.MonkeyStatuses[status] then return CFG.RoleMonkey, status end
+
+    local body = character and character:GetAttribute(CFG.BodyAttribute)
+    if body and CFG.MonsterBodies[body] then return CFG.RoleMonster, status or CFG.UnknownText end
+    if body and status == nil then return CFG.RoleMonster, CFG.UnknownText end
+    if ghostWait then return CFG.RoleGhost, status or CFG.StatusGhost end
+    return nil, status
+end
+
+local function isOrdinaryMonkey()
+    local status = localPlayer:GetAttribute(CFG.StatusAttribute)
+    if not CFG.MonkeyStatuses[status] then return false end
+    local character = localPlayer.Character
+    local body = character and character:GetAttribute(CFG.BodyAttribute)
+    if body and CFG.MonsterBodies[body] then return false end
+    return true
+end
+
+local function monkeyFastEnabled()
+    return S.libless or S.autoBite
+end
+
+local function roleColor(role, status)
+    if role == CFG.RoleMonster then return CFG.MonsterColor end
+    if role == CFG.RoleGhost or status == CFG.StatusGhost then return CFG.GhostColor end
+    if status == CFG.StatusDead then return CFG.DeadColor end
+    return CFG.MonkeyColor
+end
+
+local highlights = {}
+local ownHighlightObjects = setmetatable({}, { __mode = "k" })
+local ownHighlightWatchers = setmetatable({}, { __mode = "k" })
+local ownAdornmentObjects = setmetatable({}, { __mode = "k" })
+local ownAdornmentWatchers = setmetatable({}, { __mode = "k" })
+local suppressedHighlights = {}
+local suppressedHighlightConnections = setmetatable({}, { __mode = "k" })
+local watchedHighlightRoots = {}
+local espCache = {}
+local espActive = {}
+local espMonsters = {}
+local espClock = CFG.EspRefreshInterval
+local espGuardClock = CFG.EspGuardInterval
+
+local genv = getgenv and getgenv() or _G
+local RT = genv.__monkey_esp_runtime
+if type(RT) ~= "table" then
+    RT = {}
+    genv.__monkey_esp_runtime = RT
+end
+RT.espDrawObjects = RT.espDrawObjects or {}
+RT.clearEspDrawObjects = function()
+    for player, object in pairs(RT.espDrawObjects) do
+        pcall(function()
+            if type(object) == "table" then
+                for _, line in ipairs(object) do pcall(function() line:Remove() end) end
+            else
+                object:Remove()
+            end
+        end)
+        RT.espDrawObjects[player] = nil
+    end
+end
+RT.drawEspBoxes = function() end
+
+RT.clearHitboxDrawObjects = function()
+    for _, lines in pairs(RT.hitboxDrawObjects or {}) do
+        for _, line in ipairs(lines) do pcall(function() line:Remove() end) end
+    end
+    RT.hitboxDrawObjects = nil
+end
+
+local function belongsToCharacter(object, character)
+    if not object or not character then return false end
+    local node = object
+    while node do
+        if node == character then return true end
+        node = node.Parent
+    end
+    return false
+end
+
+local function isOwnHighlight(object)
+    if ownHighlightObjects[object] then return true end
+    return string.sub(object.Name, 1, #CFG.HighlightNamePrefix) == CFG.HighlightNamePrefix
+end
+
+local function isOwnAdornment(object)
+    if ownAdornmentObjects[object] then return true end
+    return string.sub(object.Name, 1, #CFG.AdornmentNamePrefix) == CFG.AdornmentNamePrefix
+end
+
+local function adorneePart(character)
+    if not character then return nil end
+    local root = character:FindFirstChild(CFG.RootPartName)
+    if root and root:IsA("BasePart") then return root end
+    local primary = character.PrimaryPart
+    if primary and primary:IsA("BasePart") then return primary end
+    for _, object in ipairs(character:GetDescendants()) do
+        if object:IsA("BasePart") then return object end
+    end
+    return nil
+end
+
+local function disconnectAdornmentWatchers(object)
+    local connections = ownAdornmentWatchers[object]
+    if not connections then return end
+    for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
+    ownAdornmentWatchers[object] = nil
+end
+
+local function sweepHighlights()
+    for _, object in ipairs(workspace:GetDescendants()) do
+        if object:IsA("Highlight") and isOwnHighlight(object) then
+            for player, item in pairs(highlights) do
+                if item and item.object == object then highlights[player] = nil end
+            end
+            local connections = ownHighlightWatchers[object]
+            if connections then
+                for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
+                ownHighlightWatchers[object] = nil
+            end
+            ownHighlightObjects[object] = nil
+            pcall(function() object:Destroy() end)
+        elseif object:IsA("BoxHandleAdornment") and isOwnAdornment(object) then
+            for player, item in pairs(highlights) do
+                if item and item.adorner == object then highlights[player] = nil end
+            end
+            disconnectAdornmentWatchers(object)
+            ownAdornmentObjects[object] = nil
+            pcall(function() object:Destroy() end)
+        end
+    end
+    table.clear(espCache)
+    table.clear(espActive)
+    table.clear(espMonsters)
+end
+
+local function getHighlight(player, character)
+    local item = highlights[player]
+    if item and item.object and item.object.Parent == workspace and item.object.Adornee == character
+        and item.adorner and item.adorner.Parent == workspace then
+        return item
+    end
+    if item then
+        if item.object then pcall(function() item.object:Destroy() end) end
+        if item.adorner then
+            disconnectAdornmentWatchers(item.adorner)
+            ownAdornmentObjects[item.adorner] = nil
+            pcall(function() item.adorner:Destroy() end)
+        end
+    end
+
+    local object = Instance.new("Highlight")
+    object.Name = CFG.HighlightNamePrefix .. tostring(player.UserId)
+    object.Adornee = character
+    object.FillColor = CFG.MonkeyColor
+    object.OutlineColor = CFG.MonkeyColor
+    object.FillTransparency = CFG.HighlightFillTransparency
+    object.OutlineTransparency = CFG.HighlightOutlineTransparency
+    object.DepthMode = CFG.HighlightDepthMode
+    object.Enabled = false
+    object.Parent = workspace
+
+    local adorner = Instance.new("BoxHandleAdornment")
+    adorner.Name = CFG.AdornmentNamePrefix .. tostring(player.UserId)
+    adorner.Size = CFG.AdornmentSize
+    adorner.Color3 = CFG.MonkeyColor
+    adorner.Transparency = CFG.AdornmentTransparency
+    adorner.AlwaysOnTop = true
+    adorner.ZIndex = CFG.AdornmentZIndex
+    adorner.Visible = false
+    adorner.Parent = workspace
+
+    item = { object = object, adorner = adorner }
+    highlights[player] = item
+    ownHighlightObjects[object] = true
+    ownAdornmentObjects[adorner] = true
+    return item
+end
+
+local applyHighlight
+
+local function watchOwnHighlight(item)
+    local object = item and item.object
+    if not object or ownHighlightWatchers[object] then return end
+    local connections = {}
+    local function restore()
+        if not item.wanted then return end
+        pcall(applyHighlight, item, item.character, item.color)
+    end
+    local names = {
+        "Enabled", "Adornee", "FillColor", "OutlineColor",
+        "FillTransparency", "OutlineTransparency", "DepthMode",
+    }
+    for _, name in ipairs(names) do
+        local ok, connection = pcall(function()
+            return object:GetPropertyChangedSignal(name):Connect(restore)
+        end)
+        if ok and connection then connections[#connections + 1] = connection end
+    end
+    local okParent, parentConnection = pcall(function()
+        return object.AncestryChanged:Connect(function(_, parent)
+            if item.wanted and parent ~= workspace and object.Parent then
+                pcall(function() object.Parent = workspace end)
+                restore()
+            end
+        end)
+    end)
+    if okParent then connections[#connections + 1] = parentConnection end
+    ownHighlightWatchers[object] = connections
+end
+
+local function watchOwnAdornment(item)
+    local object = item and item.adorner
+    if not object or ownAdornmentWatchers[object] then return end
+    local connections = {}
+    local function restore()
+        if not item.wanted then return end
+        pcall(applyHighlight, item, item.character, item.color)
+    end
+    local names = {
+        "Adornee", "Size", "Color3", "Transparency",
+        "AlwaysOnTop", "Visible", "ZIndex",
+    }
+    for _, name in ipairs(names) do
+        local ok, connection = pcall(function()
+            return object:GetPropertyChangedSignal(name):Connect(restore)
+        end)
+        if ok and connection then connections[#connections + 1] = connection end
+    end
+    local okParent, parentConnection = pcall(function()
+        return object.AncestryChanged:Connect(function(_, parent)
+            if item.wanted and parent ~= workspace and object.Parent then
+                pcall(function() object.Parent = workspace end)
+                restore()
+            end
+        end)
+    end)
+    if okParent then connections[#connections + 1] = parentConnection end
+    ownAdornmentWatchers[object] = connections
+end
+
+applyHighlight = function(item, character, color)
+    if not item then return end
+    local object = item.object
+    local adorner = item.adorner
+    item.wanted = true
+    item.character = character
+    item.color = color
+    watchOwnHighlight(item)
+    watchOwnAdornment(item)
+    if object then
+        if object.Parent ~= workspace then object.Parent = workspace end
+        if object.Adornee ~= character then object.Adornee = character end
+        if object.FillColor ~= color then object.FillColor = color end
+        if object.OutlineColor ~= color then object.OutlineColor = color end
+        if object.FillTransparency ~= CFG.HighlightFillTransparency then
+            object.FillTransparency = CFG.HighlightFillTransparency
+        end
+        if object.OutlineTransparency ~= CFG.HighlightOutlineTransparency then
+            object.OutlineTransparency = CFG.HighlightOutlineTransparency
+        end
+        if object.DepthMode ~= CFG.HighlightDepthMode then
+            object.DepthMode = CFG.HighlightDepthMode
+        end
+        local shouldShow = item.wanted == true
+        if object.Enabled ~= shouldShow then object.Enabled = shouldShow end
+    end
+    if adorner then
+        local part = adorneePart(character)
+        if adorner.Parent ~= workspace then adorner.Parent = workspace end
+        if adorner.Adornee ~= part then adorner.Adornee = part end
+        if adorner.Size ~= CFG.AdornmentSize then adorner.Size = CFG.AdornmentSize end
+        if adorner.Color3 ~= color then adorner.Color3 = color end
+        if adorner.Transparency ~= CFG.AdornmentTransparency then
+            adorner.Transparency = CFG.AdornmentTransparency
+        end
+        if not adorner.AlwaysOnTop then adorner.AlwaysOnTop = true end
+        if adorner.ZIndex ~= CFG.AdornmentZIndex then adorner.ZIndex = CFG.AdornmentZIndex end
+        if adorner.Visible then adorner.Visible = false end
+    end
+end
+
+local function hideHighlight(item)
+    if not item then return end
+    item.wanted = false
+    if item.object and item.object.Enabled then item.object.Enabled = false end
+    if item.adorner and item.adorner.Visible then item.adorner.Visible = false end
+end
+
+local function removeHighlight(player)
+    local item = highlights[player]
+    if not item then return end
+    if item.object then
+        local connections = ownHighlightWatchers[item.object]
+        if connections then
+            for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
+            ownHighlightWatchers[item.object] = nil
+        end
+        ownHighlightObjects[item.object] = nil
+        pcall(function() item.object:Destroy() end)
+    end
+    if item.adorner then
+        disconnectAdornmentWatchers(item.adorner)
+        ownAdornmentObjects[item.adorner] = nil
+        pcall(function() item.adorner:Destroy() end)
+    end
+    highlights[player] = nil
+end
+
+local function watchSuppressedHighlight(object)
+    if suppressedHighlightConnections[object] then return end
+    local connections = {}
+    local function keepOff()
+        if suppressedHighlights[object] == nil then return end
+        local okEnabled, enabled = pcall(function() return object.Enabled end)
+        if okEnabled and enabled ~= false then pcall(function() object.Enabled = false end) end
+        local okAdornee, adornee = pcall(function() return object.Adornee end)
+        if okAdornee and adornee ~= nil then pcall(function() object.Adornee = nil end) end
+    end
+    local signals = {
+        object:GetPropertyChangedSignal("Enabled"),
+        object:GetPropertyChangedSignal("Adornee"),
+        object.AncestryChanged,
+    }
+    for _, signal in ipairs(signals) do
+        local ok, connection = pcall(function() return signal:Connect(keepOff) end)
+        if ok and connection then connections[#connections + 1] = connection end
+    end
+    suppressedHighlightConnections[object] = connections
+end
+
+local function suppressHighlight(object)
+    if not object then return end
+    if suppressedHighlights[object] == nil then
+        local ok, enabled = pcall(function() return object.Enabled end)
+        if not ok then return end
+        suppressedHighlights[object] = enabled
+        watchSuppressedHighlight(object)
+    end
+    local ok, enabled = pcall(function() return object.Enabled end)
+    if ok and enabled ~= false then pcall(function() object.Enabled = false end) end
+    local okAdornee, adornee = pcall(function() return object.Adornee end)
+    if okAdornee and adornee ~= nil then pcall(function() object.Adornee = nil end) end
+end
+
+local function releaseSuppressedHighlight(object)
+    local enabled = suppressedHighlights[object]
+    if enabled == nil then return end
+    local connections = suppressedHighlightConnections[object]
+    if connections then
+        for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
+        suppressedHighlightConnections[object] = nil
+    end
+    if object.Parent then pcall(function() object.Enabled = enabled end) end
+    suppressedHighlights[object] = nil
+end
+
+local function restoreSuppressedHighlights()
+    if not next(suppressedHighlights) then return end
+    local objects = {}
+    for object in pairs(suppressedHighlights) do objects[#objects + 1] = object end
+    for _, object in ipairs(objects) do releaseSuppressedHighlight(object) end
+end
+
+local function isForeignMonsterHighlight(object, monsterCharacters)
+    if not object or not object:IsA("Highlight") or isOwnHighlight(object) then return false end
+    if object.Name == "MonsterStunned" or object.Name == "GhostMonsterGlow" then return false end
+    local adornee = object.Adornee
+    for character in pairs(monsterCharacters) do
+        if belongsToCharacter(object, character) or belongsToCharacter(adornee, character) then
+            return true
+        end
+    end
+    return false
+end
+
+local function guardMonsterHighlights(monsterCharacters)
+    if not next(monsterCharacters) then
+        restoreSuppressedHighlights()
+        return
+    end
+
+    local nextSuppressed = {}
+    local seen = {}
+
+    local function inspect(object)
+        if not object or seen[object] then return end
+        seen[object] = true
+        if isForeignMonsterHighlight(object, monsterCharacters) then
+            suppressHighlight(object)
+            nextSuppressed[object] = true
+        end
+    end
+
+    local roots = { workspace }
+    local camera = workspace.CurrentCamera
+    if camera then roots[#roots + 1] = camera end
+    local playerGui = localPlayer:FindFirstChild("PlayerGui")
+    if playerGui then roots[#roots + 1] = playerGui end
+    if typeof(gethui) == "function" then
+        local ok, ui = pcall(gethui)
+        if ok and ui then roots[#roots + 1] = ui end
+    end
+    for character in pairs(monsterCharacters) do roots[#roots + 1] = character end
+
+    for _, root in ipairs(roots) do
+        inspect(root)
+        for _, object in ipairs(root:GetDescendants()) do inspect(object) end
+    end
+
+    for object in pairs(suppressedHighlights) do
+        if not nextSuppressed[object] then releaseSuppressedHighlight(object) end
+    end
+
+    for player in pairs(espActive) do
+        local entry = espCache[player]
+        if entry and entry.item and entry.character and entry.character.Parent then
+            pcall(applyHighlight, entry.item, entry.character, entry.color)
+        end
+    end
+end
+
+local function ensureEspHighlights()
+    for player in pairs(espActive) do
+        local entry = espCache[player]
+        if entry and entry.character and entry.character.Parent then
+            if not entry.item or not entry.item.object or not entry.item.object.Parent then
+                entry.item = getHighlight(player, entry.character)
+            end
+            pcall(applyHighlight, entry.item, entry.character, entry.color)
+        end
+    end
+end
+
+local function onHighlightDescendantAdded(object)
+    if not next(espMonsters) then return end
+    if not object or not object:IsA("Highlight") then return end
+    if object.Name == "MonsterStunned" then return end
+    if not isForeignMonsterHighlight(object, espMonsters) then return end
+    suppressHighlight(object)
+end
+
+local function watchHighlightRoot(root)
+    if not root or watchedHighlightRoots[root] then return end
+    watchedHighlightRoots[root] = true
+    pcall(function() connect(root.DescendantAdded, onHighlightDescendantAdded) end)
+end
+
+local function watchHighlightRoots()
+    watchHighlightRoot(workspace)
+    local camera = workspace.CurrentCamera
+    if camera then watchHighlightRoot(camera) end
+    local playerGui = localPlayer:FindFirstChild("PlayerGui")
+    if playerGui then watchHighlightRoot(playerGui) end
+    if typeof(gethui) == "function" then
+        local ok, ui = pcall(gethui)
+        if ok and ui then watchHighlightRoot(ui) end
+    end
+end
+
+local function refreshEsp()
+    table.clear(espActive)
+    table.clear(espMonsters)
+
+    local inGame = {}
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        inGame[player] = true
+        if player ~= localPlayer then
+            local character = player.Character
+            local entry = espCache[player]
+            local show = false
+            local role = nil
+            local status = nil
+
+            if character and (S.monster or S.monkey or S.showGhosts) then
+                role, status = roleOf(player, character)
+                local wanted = (role == CFG.RoleMonster and S.monster)
+                    or (role == CFG.RoleMonkey and S.monkey)
+                    or (role == CFG.RoleGhost and S.showGhosts)
+                local stunned = character:GetAttribute(CFG.StunnedAttribute) == true
+                    or (tonumber(character:GetAttribute(CFG.StunnedUntilAttribute)) or 0)
+                        > workspace:GetServerTimeNow()
+                show = wanted and (role ~= nil)
+                if role == CFG.RoleMonster then
+                    local dbg = RT.espDebug
+                    if type(dbg) ~= "table" then
+                        dbg = {}
+                        RT.espDebug = dbg
+                    end
+                    dbg[player.UserId] = {
+                        status = status,
+                        body = character:GetAttribute(CFG.BodyAttribute),
+                        stunned = stunned,
+                        visible = hasVisiblePart(character),
+                        show = show,
+                        charParent = character.Parent and character.Parent.Name or "nil",
+                    }
+                end
+            end
+
+            if show then
+                if not entry then
+                    entry = {}
+                    espCache[player] = entry
+                end
+                if entry.character ~= character then
+                    if entry.item then hideHighlight(entry.item) end
+                    entry.character = character
+                    entry.item = nil
+                end
+                entry.color = roleColor(role, status)
+                entry.wanted = true
+                local item = getHighlight(player, character)
+                applyHighlight(item, character, entry.color)
+                entry.item = item
+                espActive[player] = true
+
+                if role == CFG.RoleMonster then
+                    espMonsters[character] = true
+                end
+            elseif entry then
+                entry.wanted = false
+                if entry.item then hideHighlight(entry.item) end
+            end
+        end
+    end
+
+    for player, entry in pairs(espCache) do
+        if not inGame[player] then
+            removeHighlight(player)
+            espCache[player] = nil
+        elseif not espActive[player] then
+            entry.wanted = false
+            if entry.item then hideHighlight(entry.item) end
+        end
+    end
+
+end
+
+local function enforceHighlights()
+    for player, entry in pairs(espCache) do
+        if entry.wanted and entry.character then
+            local item = getHighlight(player, entry.character)
+            applyHighlight(item, entry.character, entry.color)
+            entry.item = item
+        elseif entry.item then
+            hideHighlight(entry.item)
+        end
+    end
+end
+
+RT.noStunOriginalOn = nil
+RT.noStunOverrideApplied = false
+RT.noStunTicks = 0
+RT.liblessTicks = 0
+
+local function applyNoStunDictionary(row)
+    if type(row) ~= "table" then return end
+    if S.noStun then
+        if not RT.noStunOverrideApplied then
+            local current = rawget(row, "On")
+            RT.noStunOriginalOn = current == false and true or current
+            pcall(STATE.override, row, "On", false)
+            RT.noStunOverrideApplied = true
+        elseif row.On ~= false then
+            row.On = false
+        end
+    elseif RT.noStunOverrideApplied and row.On == false then
+        row.On = RT.noStunOriginalOn
+    end
+end
+
+RT.killDictionary = nil
+
+local function getKillDictionary()
+    if RT.killDictionary ~= nil then return RT.killDictionary or nil end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild(CFG.KillDictName)
+    if not module then
+        RT.killDictionary = false
+        return nil
+    end
+    local ok, dictionary = pcall(require, module)
+    RT.killDictionary = ok and type(dictionary) == "table" and dictionary or false
+    return RT.killDictionary or nil
+end
+
+local function isLocalMonster(character)
+    return isMonsterActive(character)
+end
+
+local function clearStunAttributes(instance)
+    if not instance then return end
+    for name, value in pairs(CFG.NoStunClears) do
+        if instance:GetAttribute(name) ~= value then
+            pcall(instance.SetAttribute, instance, name, value)
+        end
+    end
+end
+
+local function isMonsterActive(character)
+    if localPlayer:GetAttribute(CFG.StatusAttribute) == CFG.StatusMonster then return true end
+    local role = roleOf(localPlayer, character)
+    if role == CFG.RoleMonster then return true end
+    if character then
+        local body = character:GetAttribute(CFG.BodyAttribute)
+        if body and CFG.MonsterBodies[body] then return true end
+        if character:GetAttribute("TransformAt") ~= nil then return true end
+        if character:GetAttribute("AIBusy") == true then return true end
+    end
+    return false
+end
+
+local function driveNoStun()
+    local dictionary = getKillDictionary()
+    applyNoStunDictionary(dictionary and dictionary.Stun)
+    if not S.noStun then return end
+    local character = localPlayer.Character
+    if not character or not isMonsterActive(character) then return end
+    clearStunAttributes(character)
+    clearStunAttributes(localPlayer)
+    local root = character:FindFirstChild(CFG.RootPartName)
+    if root and root.Anchored then pcall(function() root.Anchored = false end) end
+    local humanoid = character:FindFirstChildOfClass(CFG.HumanoidClassName)
+    if humanoid then
+        if humanoid.PlatformStand then pcall(function() humanoid.PlatformStand = false end) end
+        if humanoid.WalkSpeed <= 0 then pcall(function() humanoid.WalkSpeed = 16 end) end
+        if humanoid.JumpPower <= 0 and humanoid.UseJumpPower ~= false then
+            pcall(function() humanoid.JumpPower = 50 end)
+        end
+    end
+    RT.noStunTicks += 1
+end
+
+local function applyLiblessMovement()
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild("MovementDictionary")
+    if not module then return end
+    local ok, dictionary = pcall(require, module)
+    if not ok or type(dictionary) ~= "table" then return end
+    local row = dictionary.OneArmClimb
+    if type(row) ~= "table" then return end
+    if RT.liblessMoveTarget ~= row then
+        RT.liblessMoveTarget = row
+        RT.liblessMoveOriginals = { On = rawget(row, "On"), Speed = rawget(row, "Speed") }
+    end
+    if row.On ~= false then pcall(STATE.override, row, "On", false) end
+    if row.Speed ~= 1 then pcall(STATE.override, row, "Speed", 1) end
+end
+
+local function restoreLiblessMovement()
+    local row = RT.liblessMoveTarget
+    local originals = RT.liblessMoveOriginals
+    if type(row) ~= "table" or type(originals) ~= "table" then return end
+    row.On = originals.On
+    row.Speed = originals.Speed
+    RT.liblessMoveTarget = nil
+    RT.liblessMoveOriginals = nil
+end
+
+local function driveLibless()
+    if not S.libless then
+        if RT.liblessMoveOriginals then restoreLiblessMovement() end
+        return
+    end
+    if not isOrdinaryMonkey() then return end
+    local character = localPlayer.Character
+    if not character then return end
+    applyLiblessMovement()
+    for name, value in pairs(CFG.LiblessAttributes) do
+        if character:GetAttribute(name) ~= value then
+            pcall(character.SetAttribute, character, name, value)
+        end
+        if localPlayer:GetAttribute(name) ~= value then
+            pcall(localPlayer.SetAttribute, localPlayer, name, value)
+        end
+    end
+    RT.liblessTicks += 1
+end
+
+RT.monsterSpeedTicks = 0
+RT.monsterSpeedTarget = 0
+RT.monsterSpeedActive = false
+RT.monsterSpeedOriginal = nil
+
+local function restoreMonsterSpeed()
+    if not RT.monsterSpeedActive then return end
+    local character = localPlayer.Character
+    local humanoid = character and character:FindFirstChildOfClass(CFG.HumanoidClassName)
+    if humanoid and type(RT.monsterSpeedOriginal) == "number" then
+        pcall(function() humanoid.WalkSpeed = RT.monsterSpeedOriginal end)
+    end
+    RT.monsterSpeedActive = false
+    RT.monsterSpeedTarget = 0
+    RT.monsterSpeedOriginal = nil
+end
+
+local function driveMonsterSpeed()
+    if not S.monsterSpeed then
+        restoreMonsterSpeed()
+        return
+    end
+    local character = localPlayer.Character
+    if not character or localPlayer:GetAttribute(CFG.StatusAttribute) ~= CFG.StatusMonster then
+        restoreMonsterSpeed()
+        return
+    end
+    local humanoid = character:FindFirstChildOfClass(CFG.HumanoidClassName)
+    if not humanoid then return end
+    if not RT.monsterSpeedActive then
+        RT.monsterSpeedOriginal = humanoid.WalkSpeed
+        RT.monsterSpeedActive = true
+    end
+    local base = tonumber(RT.monsterSpeedOriginal)
+    if not base then return end
+    local target = math.min(base * CFG.MonsterSpeedBoost, CFG.MonsterSpeedCap)
+    if humanoid.WalkSpeed ~= target then
+        pcall(function() humanoid.WalkSpeed = target end)
+    end
+    RT.monsterSpeedTarget = target
+    RT.monsterSpeedTicks += 1
+end
+
+RT.stateWatchCharacter = nil
+RT.stateWatchConnections = {}
+
+local function disconnectStateWatchers()
+    for _, connection in ipairs(RT.stateWatchConnections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(RT.stateWatchConnections)
+    RT.stateWatchCharacter = nil
+    RT.stateWatchRoot = nil
+end
+
+local function bindStateWatchers(character)
+    if not character then
+        if RT.stateWatchCharacter then disconnectStateWatchers() end
+        return
+    end
+    if RT.stateWatchCharacter == character and #RT.stateWatchConnections > 0 then return end
+    disconnectStateWatchers()
+    RT.stateWatchCharacter = character
+
+    local function watch(signal, fn)
+        local ok, connection = pcall(function() return signal:Connect(fn) end)
+        if ok and connection then RT.stateWatchConnections[#RT.stateWatchConnections + 1] = connection end
+    end
+
+    local function watchAttributes(names, condition, clears)
+        for _, name in ipairs(names) do
+            watch(character:GetAttributeChangedSignal(name), function()
+                if not condition() then return end
+                local value = clears[name]
+                if character:GetAttribute(name) ~= value then
+                    pcall(character.SetAttribute, character, name, value)
+                end
+            end)
+        end
+    end
+
+    local noStunNames = {}
+    for name in pairs(CFG.NoStunClears) do noStunNames[#noStunNames + 1] = name end
+    local liblessNames = {}
+    for name in pairs(CFG.LiblessAttributes) do liblessNames[#liblessNames + 1] = name end
+
+    watchAttributes(noStunNames, function()
+        return S.noStun and isMonsterActive(character)
+    end, CFG.NoStunClears)
+    watchAttributes(liblessNames, function()
+        return S.libless and isOrdinaryMonkey() and localPlayer.Character == character
+    end, CFG.LiblessAttributes)
+
+    local root = character:FindFirstChild(CFG.RootPartName)
+    if root then
+        RT.stateWatchRoot = root
+        watch(root:GetPropertyChangedSignal("Anchored"), function()
+            if S.noStun and isMonsterActive(character) and root.Anchored then
+                pcall(function() root.Anchored = false end)
+            end
+        end)
+    end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        watch(humanoid:GetPropertyChangedSignal("PlatformStand"), function()
+            if S.noStun and isMonsterActive(character) and humanoid.PlatformStand then
+                pcall(function() humanoid.PlatformStand = false end)
+            end
+        end)
+    end
+end
+
+local function driveClientState()
+    driveNoStun()
+    driveLibless()
+    driveMonsterSpeed()
+    bindStateWatchers(localPlayer.Character)
+end
+
+local function draw(delta)
+    if not STATE.alive() then return end
+
+    espClock += delta or 0
+    if espClock >= CFG.EspRefreshInterval then
+        espClock = 0
+        refreshEsp()
+    end
+
+    enforceHighlights()
+
+    if S.monster and next(espMonsters) then
+        espGuardClock += delta or 0
+        if espGuardClock >= CFG.EspGuardInterval then
+            espGuardClock = 0
+            guardMonsterHighlights(espMonsters)
+            ensureEspHighlights()
+        end
+    else
+        espGuardClock = 0
+        restoreSuppressedHighlights()
+    end
+end
+
+local function getUpvalue(fn, index)
+    local ok, value = pcall(debug.getupvalue, fn, index)
+    if ok then return value end
+    return nil
+end
+
+local function setUpvalue(fn, index, value)
+    pcall(setupvalue, fn, index, value)
+end
+
+local function findTableUpvalue(fn, key)
+    for index = 1, 96 do
+        local ok, value = pcall(debug.getupvalue, fn, index)
+        if not ok then break end
+        if type(value) == "table" and rawget(value, key) ~= nil then
+            return index, value
+        end
+    end
+    return nil, nil
+end
+
+local fieldOriginals = {}
+local attributeOriginals = {}
+local upvalueOriginals = {}
+
+local function overrideField(target, key, value, owner)
+    if type(target) ~= "table" or key == nil then return end
+    owner = owner or "shared"
+    local saved = fieldOriginals[target]
+    if not saved then
+        saved = {}
+        fieldOriginals[target] = saved
+    end
+    local record = saved[key]
+    if not record then
+        record = { value = rawget(target, key), owners = {} }
+        saved[key] = record
+    end
+    record.owners[owner] = true
+    target[key] = value
+end
+
+local function overrideAttribute(instance, name, value, owner)
+    if not instance then return end
+    owner = owner or "shared"
+    local saved = attributeOriginals[instance]
+    if not saved then
+        saved = {}
+        attributeOriginals[instance] = saved
+    end
+    local record = saved[name]
+    if not record then
+        record = { value = instance:GetAttribute(name), owners = {} }
+        saved[name] = record
+    end
+    record.owners[owner] = true
+    instance:SetAttribute(name, value)
+end
+
+local function overrideUpvalue(fn, index, value, owner, key)
+    if type(fn) ~= "function" then return end
+    owner = owner or "shared"
+    key = key or tostring(index)
+    local bucket = upvalueOriginals[owner]
+    if not bucket then
+        bucket = {}
+        upvalueOriginals[owner] = bucket
+    end
+    if not bucket[key] then
+        local ok, original = pcall(debug.getupvalue, fn, index)
+        if not ok then return end
+        bucket[key] = { fn = fn, index = index, value = original }
+    end
+    pcall(setUpvalue, fn, index, value)
+end
+
+local function restoreOverrides(owner)
+    for target, saved in pairs(fieldOriginals) do
+        for key, record in pairs(saved) do
+            if owner == nil then
+                target[key] = record.value
+                saved[key] = nil
+            elseif record.owners[owner] then
+                record.owners[owner] = nil
+                if not next(record.owners) then
+                    target[key] = record.value
+                    saved[key] = nil
+                end
+            end
+        end
+    end
+end
+
+RT.replicatedDictCache = RT.replicatedDictCache or {}
+RT.getReplicatedDict = function(path)
+    local cached = RT.replicatedDictCache[path]
+    if cached ~= nil then return cached or nil end
+    local node = ReplicatedStorage:FindFirstChild("Source")
+    for part in string.gmatch(path, "[^%.]+") do
+        node = node and node:FindFirstChild(part)
+    end
+    local result = false
+    if node then
+        local ok, dictionary = pcall(require, node)
+        if ok and type(dictionary) == "table" then result = dictionary end
+    end
+    RT.replicatedDictCache[path] = result
+    return result ~= false and result or nil
+end
+
+local function restoreAttributes(owner)
+    for instance, saved in pairs(attributeOriginals) do
+        for name, record in pairs(saved) do
+            if owner == nil then
+                instance:SetAttribute(name, record.value)
+                saved[name] = nil
+            elseif record.owners[owner] then
+                record.owners[owner] = nil
+                if not next(record.owners) then
+                    instance:SetAttribute(name, record.value)
+                    saved[name] = nil
+                end
+            end
+        end
+    end
+end
+
+local function restoreUpvalues(owner)
+    if owner == nil then
+        for _, bucket in pairs(upvalueOriginals) do
+            for _, record in pairs(bucket) do
+                pcall(setUpvalue, record.fn, record.index, record.value)
+            end
+        end
+        table.clear(upvalueOriginals)
+        return
+    end
+    local bucket = upvalueOriginals[owner]
+    if not bucket then return end
+    for _, record in pairs(bucket) do
+        pcall(setUpvalue, record.fn, record.index, record.value)
+    end
+    upvalueOriginals[owner] = nil
+end
+
+local function findMovementStep()
+    local ok, connectionsFound = pcall(getconnections, RunService.Heartbeat)
+    if not ok or type(connectionsFound) ~= "table" then return nil end
+    for _, connection in ipairs(connectionsFound) do
+        local fn = connection.Function
+        if type(fn) == "function" then
+            local info = debug.getinfo(fn)
+            if info and info.short_src and string.find(info.short_src, CFG.MovementClassTag, 1, true)
+                and info.linedefined == CFG.MovementStepLine then
+                return fn
+            end
+        end
+    end
+    return nil
+end
+
+local movementStep = nil
+local movementOriginal = nil
+local hookedSteps = {}
+local movementHookOriginals = {}
+local climbApplied = false
+local staminaUpvalueIndex = CFG.StaminaUpvalueIndex
+
+local function movementDictionary(original)
+    local _, dictionary = findTableUpvalue(original, CFG.WallClimbKey)
+    if type(dictionary) ~= "table" then
+        dictionary = getUpvalue(original, CFG.MovementDictUpvalueIndex)
+    end
+    return type(dictionary) == "table" and dictionary or nil
+end
+
+local function climbState(original)
+    local _, state = findTableUpvalue(original, CFG.WantUntilKey)
+    if type(state) ~= "table" then
+        state = getUpvalue(original, CFG.ClimbStateUpvalueIndex)
+    end
+    return type(state) == "table" and state or nil
+end
+
+local function liveMovementDictionary()
+    if movementStep then
+        local dictionary = movementDictionary(movementStep)
+        if dictionary then return dictionary end
+    end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild("MovementDictionary")
+    if not module then return nil end
+    local ok, dictionary = pcall(require, module)
+    return ok and type(dictionary) == "table" and dictionary or nil
+end
+
+local function applyClimbHold(fn)
+    if climbApplied then return end
+    local dictionary = movementDictionary(fn)
+    if dictionary then
+        overrideField(dictionary, CFG.ClimbSecondsKey, CFG.ClimbPool, "climb")
+        local wallClimb = dictionary[CFG.WallClimbKey]
+        if type(wallClimb) == "table" then
+            overrideField(wallClimb, CFG.WallClimbGripKey, CFG.ClimbPool, "climb")
+        end
+    end
+    overrideUpvalue(fn, CFG.ClimbSecondsUpvalueIndex, CFG.ClimbPool, "climb", CFG.ClimbSecondsKey)
+    climbApplied = true
+end
+
+local function restoreClimb()
+    if not climbApplied then return end
+    restoreOverrides("climb")
+    restoreUpvalues("climb")
+    climbApplied = false
+end
+
+local function syncClimbFeature(fn)
+    if type(fn) ~= "function" then return end
+    if S.infiniteClimb then applyClimbHold(fn) else restoreClimb() end
+end
+
+local function syncMovementFeatures(character, original, staminaIndex)
+    if S.instantStamina then
+        overrideUpvalue(original, staminaIndex, CFG.StaminaPool, "stamina", CFG.StaminaAttributeMax)
+    else
+        restoreUpvalues("stamina")
+    end
+end
+
+local function installMovementHook(step)
+    local original = nil
+    local staminaIndex = staminaUpvalueIndex
+    local hook = function(...)
+        local character = localPlayer.Character
+        syncMovementFeatures(character, original, staminaIndex)
+        local packed = table.pack(original(...))
+        syncMovementFeatures(character, original, staminaIndex)
+        if S.instantStamina then
+            localPlayer:SetAttribute(CFG.StaminaAttribute, CFG.StaminaAttributeMax)
+        end
+        return table.unpack(packed, 1, packed.n)
+    end
+
+    local ok, result = pcall(hookfunction, step, hook)
+    if not ok or type(result) ~= "function" then
+        return false
+    end
+
+    original = result
+    movementOriginal = result
+    staminaUpvalueIndex = staminaIndex
+    hookedSteps[step] = true
+    table.insert(movementHookOriginals, original)
+    return true
+end
+
+local function driveMovement()
+    if not movementStep then movementStep = findMovementStep() end
+    if not movementStep then return end
+    if not hookedSteps[movementStep] then installMovementHook(movementStep) end
+    syncClimbFeature(movementOriginal or movementStep)
+end
+
+RT.killRemote = nil
+
+local function getKillRemote()
+    if RT.killRemote and RT.killRemote.Parent then return RT.killRemote end
+    local remotes = ReplicatedStorage:FindFirstChild(CFG.RemotesName)
+    RT.killRemote = remotes and remotes:FindFirstChild(CFG.KillRemoteName)
+    return RT.killRemote
+end
+
+RT.escapeHoldActive = false
+RT.escapeFired = 0
+RT.escapeFill = nil
+RT.escapeNeed = nil
+RT.escapeLastTapAt = 0
+
+local function currentArms()
+    local character = localPlayer.Character
+    return character and tonumber(character:GetAttribute(CFG.ArmsAttribute)) or nil
+end
+
+local function escapeNeedDefault()
+    local dictionary = getKillDictionary()
+    local struggle = type(dictionary) == "table" and dictionary.Struggle or nil
+    local need = struggle and struggle.Need
+    local arms = currentArms() or 2
+    if type(need) == "table" then
+        local byArms = tonumber(need[arms])
+        if byArms then return byArms end
+    end
+    local byArms = type(need) == "number" and need or nil
+    return byArms or ((arms <= 1) and CFG.EscapeNeedOneArm or CFG.EscapeNeedTwoArms)
+end
+
+RT.escapeRhythm = function()
+    local dictionary = getKillDictionary()
+    local struggle = type(dictionary) == "table" and dictionary.Struggle or nil
+    local mash = type(struggle) == "table" and struggle.Mash or nil
+    local rhythm = type(mash) == "table" and mash.ServerRhythm or nil
+    local on = type(rhythm) == "table" and rhythm.On == true
+    if on then
+        return tonumber(rhythm.FastGap) or CFG.EscapeRhythmGap,
+            tonumber(rhythm.Spread) or CFG.EscapeRhythmSpread,
+            tonumber(rhythm.MaxGap) or 0.5
+    end
+    local arms = currentArms() or 2
+    local tap = type(mash) == "table" and mash.Tap
+    local gap = type(tap) == "table" and (tonumber(tap[arms]) or tonumber(tap[2]) or tonumber(tap[1])) or nil
+    gap = gap or ((arms <= 1) and CFG.EscapeTapOneArm or CFG.EscapeTapTwoArms)
+    return gap, CFG.EscapeRhythmSpread, 0.5
+end
+
+local function escapeTapInterval(_need)
+    local gap, spread, maxGap = RT.escapeRhythm()
+    gap = tonumber(gap) or CFG.EscapeRhythmGap
+    spread = math.max(tonumber(spread) or 0, 0)
+    maxGap = math.max(tonumber(maxGap) or gap, gap)
+    return math.clamp(gap - spread, 0.01, maxGap)
+end
+
+local function resetEscape()
+    RT.escapeHoldActive = false
+    RT.escapeFired = 0
+    RT.escapeFill = nil
+    RT.escapeNeed = nil
+    RT.escapeLastTapAt = 0
+    RT.escapeStamps = nil
+end
+
+local function sendStruggle(stamp)
+    local remote = getKillRemote()
+    if not remote then return false end
+    local ok = pcall(function()
+        remote:FireServer({ Kind = CFG.StruggleKind, T = stamp })
+    end)
+    return ok
+end
+
+local function fireEscapeBurst(need)
+    local target = math.clamp(
+        math.ceil(tonumber(need) or escapeNeedDefault()),
+        1,
+        CFG.EscapeBurstCap
+    )
+    RT.escapeNeed = target
+    local count = CFG.EscapeBurstPerTick
+    local interval = escapeTapInterval(target)
+    local now = os.clock()
+    local base = now - (RT.escapeFired * interval)
+    for i = 1, count do
+        local stamp = base - (count - i) * interval
+        sendStruggle(stamp)
+    end
+    RT.escapeFired = RT.escapeFired + count
+    if RT.escapeFired > CFG.EscapeTopUpCap then
+        RT.escapeFired = CFG.EscapeBurstCap
+    end
+    RT.escapeLastTapAt = now
+    RT.escapeHoldActive = true
+end
+
+local function noteHeld(need)
+    if not S.instantEscape then return end
+    local n = tonumber(need)
+    if n then RT.escapeNeed = n end
+    RT.escapeHoldActive = true
+    fireEscapeBurst(RT.escapeNeed)
+end
+
+RT.heldConnection = nil
+RT.watchedCharacter = nil
+
+local function bindHeldSignal(character)
+    if RT.heldConnection then
+        RT.heldConnection:Disconnect()
+        RT.heldConnection = nil
+    end
+    RT.watchedCharacter = character
+    if not character then return end
+    RT.heldConnection = connect(character:GetAttributeChangedSignal(CFG.HeldAttribute), function()
+        if character:GetAttribute(CFG.HeldAttribute) then
+            noteHeld()
+        else
+            resetEscape()
+        end
+    end)
+end
+
+RT.killEventConnection = nil
+
+local function bindKillEvent(remote)
+    if RT.killEventConnection then return end
+    RT.killEventConnection = connect(remote.OnClientEvent, function(payload)
+        if type(payload) ~= "table" then return end
+        if payload.Kind == CFG.HeldEventKind then
+            noteHeld(payload.Need)
+        elseif payload.Kind == CFG.MashEventKind then
+            if type(payload.Fill) == "number" then RT.escapeFill = payload.Fill end
+            local need = tonumber(payload.Need)
+            if need then RT.escapeNeed = need end
+            local character = localPlayer.Character
+            if character and character:GetAttribute(CFG.HeldAttribute) == true then
+                noteHeld(RT.escapeNeed)
+            end
+        elseif payload.Kind == CFG.FreeEventKind then
+            resetEscape()
+        end
+    end)
+end
+
+local function driveInstantEscape()
+    if not S.instantEscape then
+        resetEscape()
+        return
+    end
+    local character = localPlayer.Character
+    if character ~= RT.watchedCharacter then bindHeldSignal(character) end
+    local remote = getKillRemote()
+    if remote then bindKillEvent(remote) end
+
+    if character and character:GetAttribute(CFG.HeldAttribute) == true then
+        noteHeld(RT.escapeNeed)
+    else
+        resetEscape()
+    end
+end
+
+RT.monsterPowerRemote = nil
+
+local function getMonsterPowerRemote()
+    if RT.monsterPowerRemote and RT.monsterPowerRemote.Parent then return RT.monsterPowerRemote end
+    local remotes = ReplicatedStorage:FindFirstChild(CFG.RemotesName)
+    RT.monsterPowerRemote = remotes and remotes:FindFirstChild(CFG.MonsterPowerRemoteName)
+    return RT.monsterPowerRemote
+end
+
+RT.grabAttackDictionary = nil
+
+local function getGrabAttackDictionary()
+    if RT.grabAttackDictionary ~= nil then return RT.grabAttackDictionary or nil end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild(CFG.GrabAttackDictName)
+    if not module then
+        RT.grabAttackDictionary = false
+        return nil
+    end
+    local ok, dictionary = pcall(require, module)
+    RT.grabAttackDictionary = ok and type(dictionary) == "table" and dictionary or false
+    return RT.grabAttackDictionary or nil
+end
+
+local function getAttackReadyAttribute()
+    local dictionary = getGrabAttackDictionary()
+    return (dictionary and dictionary.ReadyAttribute) or CFG.AttackReadyFallback
+end
+
+local function getAttackRemote()
+    local dictionary = getGrabAttackDictionary()
+    if dictionary and dictionary.On == false then return nil end
+    local name = (dictionary and dictionary.Remote) or CFG.MonsterPowerRemoteName
+    local remotes = ReplicatedStorage:FindFirstChild(CFG.RemotesName)
+    return remotes and remotes:FindFirstChild(name) or nil
+end
+
+local function sweepLegacyParts()
+    for _, object in ipairs(workspace:GetDescendants()) do
+        for _, name in ipairs(CFG.LegacyPartNames) do
+            if object.Name == name then
+                pcall(function() object:Destroy() end)
+                break
+            end
+        end
+    end
+end
+
+local coinSpots = {}
+RT.coinFolder = nil
+RT.coinClock = 0
+
+local function getCoinFolder()
+    local folder = RT.coinFolder
+    if folder and folder.Parent then return folder end
+    folder = workspace:FindFirstChild(CFG.CoinFolderName)
+    if not folder then
+        for _, object in ipairs(workspace:GetDescendants()) do
+            if object.Name == CFG.CoinFolderName and (object:IsA("Folder") or object:IsA("Model")) then
+                folder = object
+                break
+            end
+        end
+    end
+    RT.coinFolder = folder
+    return folder
+end
+
+local function driveAutoCoin(delta)
+    if not S.autoCoin then return end
+    if not CFG.CollectorStatuses[localPlayer:GetAttribute(CFG.StatusAttribute)] then return end
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    local folder = getCoinFolder()
+    if not root or not folder then return end
+
+    RT.coinClock += delta or 0
+    if RT.coinClock < CFG.CoinSearchInterval then return end
+    RT.coinClock = 0
+
+    local present = {}
+    local target = nil
+    local best = math.huge
+    for _, coin in ipairs(folder:GetDescendants()) do
+        if coin:IsA("BasePart") and not coin:GetAttribute(CFG.TakenByAttribute) then
+            present[coin] = true
+            local spot = coinSpots[coin]
+            if not spot then
+                spot = coin.Position
+                coinSpots[coin] = spot
+            else
+                spot = coin.Position
+                coinSpots[coin] = spot
+            end
+            local distance = (spot - root.Position).Magnitude
+            if math.abs(spot.Y - root.Position.Y) <= CFG.CoinVertical and distance < best then
+                best = distance
+                target = coin
+            end
+        end
+    end
+    for coin in pairs(coinSpots) do
+        if not present[coin] then coinSpots[coin] = nil end
+    end
+
+    if not target then return end
+
+    local spot = coinSpots[target] or target.Position
+    local distance = (spot - root.Position).Magnitude
+    if distance <= CFG.CoinReach then
+        pcall(function()
+            root.AssemblyLinearVelocity = Vector3.zero
+        end)
+        return
+    end
+    pcall(function()
+        root.CFrame = CFrame.new(spot + Vector3.new(0, CFG.CoinTeleportLift, 0))
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end)
+end
+
+RT.autoBiteEventConnection = nil
+RT.holdingVictimEvent = false
+RT.attackReadyConsumed = false
+RT.consumedReadyAt = nil
+RT.lastAttackSentAt = 0
+genv.__monkey_esp_bite_state = { victim = nil, step = 1 }
+genv.__monkey_esp_bite_first_pending = false
+RT.fastAttackClock = 0
+RT.fastTearClock = 0
+RT.fastBiteClock = 0
+RT.autoGrabClock = 0
+RT.grabAimClock = CFG.AutoGrabInterval
+RT.grabLastTarget = nil
+RT.killDictionary = nil
+RT.characterDictionary = nil
+RT.characterRemote = nil
+
+local function getKillDictionary()
+    if RT.killDictionary ~= nil then return RT.killDictionary end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild("KillDictionary")
+    if not module then
+        RT.killDictionary = false
+        return false
+    end
+    local ok, dictionary = pcall(require, module)
+    RT.killDictionary = ok and type(dictionary) == "table" and dictionary or false
+    return RT.killDictionary
+end
+
+local function getCharacterDictionary()
+    if RT.characterDictionary ~= nil then return RT.characterDictionary end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild(CFG.CharacterDictName)
+    if not module then
+        RT.characterDictionary = false
+        return false
+    end
+    local ok, dictionary = pcall(require, module)
+    RT.characterDictionary = ok and type(dictionary) == "table" and dictionary or false
+    return RT.characterDictionary
+end
+
+genv.__monkey_esp_bite_step_interval = function(doName)
+    if doName == "Tear" then
+        local dictionary = getKillDictionary()
+        local config = type(dictionary) == "table" and dictionary.Tear or nil
+        local value = type(config) == "table" and tonumber(config.Cooldown) or nil
+        return value or CFG.AutoBiteTearMinInterval
+    end
+    if doName == "Eat" then
+        local dictionary = genv.__monkey_esp_monster_power_dictionary
+        if dictionary == nil then
+            local source = ReplicatedStorage:FindFirstChild("Source")
+            local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+            local module = folder and folder:FindFirstChild("MonsterPowerDictionary")
+            local ok, result = pcall(require, module)
+            dictionary = ok and type(result) == "table" and result or false
+            genv.__monkey_esp_monster_power_dictionary = dictionary
+        end
+        local config = type(dictionary) == "table" and dictionary.Eat or nil
+        local value = type(config) == "table" and tonumber(config.Rate) or nil
+        return value or CFG.AutoBiteEatMinInterval
+    end
+    return CFG.AutoBiteMinInterval
+end
+
+local function getCharacterRemote()
+    if RT.characterRemote and RT.characterRemote.Parent then return RT.characterRemote end
+    local remotes = ReplicatedStorage:FindFirstChild(CFG.RemotesName)
+    RT.characterRemote = remotes and remotes:FindFirstChild(CFG.LookRemoteName)
+    return RT.characterRemote
+end
+
+local function applyGrabAuraRange()
+    if not S.grabAura then
+        restoreOverrides("grabAura")
+        return
+    end
+    local dictionary = getKillDictionary()
+    if type(dictionary) ~= "table" then return end
+    overrideField(dictionary, "GrabRange", CFG.GrabAuraRange, "grabAura")
+    overrideField(dictionary, "GrabHeight", CFG.GrabAuraHeight, "grabAura")
+    overrideField(dictionary, "GrabCone", CFG.GrabAuraCone, "grabAura")
+    overrideField(dictionary, "GrabWalls", { On = false, Heights = {} }, "grabAura")
+    overrideField(dictionary, "GrabMissFree", true, "grabAura")
+end
+
+local function findGrabTarget(root, range, height)
+    local best = nil
+    local bestDistance = math.huge
+    local function consider(part)
+        if not part or not part.Parent then return end
+        local offset = part.Position - root.Position
+        local horizontal = Vector3.new(offset.X, 0, offset.Z).Magnitude
+        local vertical = math.abs(offset.Y)
+        if horizontal <= range and vertical <= height and horizontal < bestDistance then
+            bestDistance = horizontal
+            best = { root = part, distance = horizontal }
+        end
+    end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= localPlayer and player:GetAttribute(CFG.StatusAttribute) == CFG.StatusAlive then
+            local character = player.Character
+            local targetRoot = character and character:FindFirstChild(CFG.RootPartName)
+            if targetRoot and character:GetAttribute(CFG.HeldAttribute) == nil then
+                consider(targetRoot)
+            end
+        end
+    end
+    for _, dummy in ipairs(CollectionService:GetTagged(CFG.DummyTag)) do
+        local part = dummy:IsA("BasePart") and dummy
+            or (dummy:IsA("Model")
+                and (dummy.PrimaryPart or dummy:FindFirstChildWhichIsA("BasePart", true))
+                or nil)
+        consider(part)
+    end
+    return best, bestDistance
+end
+
+RT.grabDirection = function(root, target)
+    local camera = workspace.CurrentCamera
+    if not camera then return root.CFrame.LookVector end
+    local position = target.root and target.root.Position or nil
+    if position then
+        local okScreen, screen = pcall(function() return camera:WorldToScreenPoint(position) end)
+        if okScreen and screen then
+            local okRay, ray = pcall(camera.ScreenPointToRay, camera, screen.X, screen.Y)
+            if okRay and ray and ray.Direction.Magnitude > 0 then
+                return ray.Direction.Unit
+            end
+        end
+        local direct = position - camera.CFrame.Position
+        if direct.Magnitude > 0 then return direct.Unit end
+    end
+    return camera.CFrame.LookVector
+end
+
+local function aimGrabAtTarget(root, target)
+    local remote = getCharacterRemote()
+    if not remote then return end
+    local dictionary = getCharacterDictionary()
+    local look = type(dictionary) == "table" and dictionary.Look or nil
+    local rate = look and tonumber(look.SendRate) or 10
+    local interval = rate > 0 and (1 / rate) or CFG.AutoGrabInterval
+    if RT.grabAimClock < interval then return end
+    RT.grabAimClock = 0
+
+    local direction = RT.grabDirection(root, target)
+    local localDirection = root.CFrame:VectorToObjectSpace(direction)
+    local pitch = math.clamp(
+        math.deg(math.asin(math.clamp(localDirection.Y, -1, 1))),
+        -(look and look.MaxPitch or CFG.LookMaxPitch),
+        look and look.MaxPitch or CFG.LookMaxPitch
+    )
+    local yaw = math.clamp(
+        math.deg(math.atan2(-localDirection.X, -localDirection.Z)),
+        -(look and look.MaxYaw or CFG.LookMaxYaw),
+        look and look.MaxYaw or CFG.LookMaxYaw
+    )
+    pcall(function()
+        remote:FireServer({
+            [CFG.TasksKindKey] = CFG.LookKind,
+            [CFG.LookPitchKey] = pitch,
+            [CFG.LookYawKey] = yaw,
+        })
+    end)
+end
+
+RT.monsterPolishDictionary = nil
+RT.getMonsterPolishDictionary = function()
+    if RT.monsterPolishDictionary ~= nil then return RT.monsterPolishDictionary or nil end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild(CFG.GrabPolishDictName)
+    if not module then
+        RT.monsterPolishDictionary = false
+        return nil
+    end
+    local ok, dictionary = pcall(require, module)
+    RT.monsterPolishDictionary = ok and type(dictionary) == "table" and dictionary or false
+    return RT.monsterPolishDictionary or nil
+end
+
+RT.bindGrabAck = function()
+    if RT.grabAckConnection then return end
+    local remote = getKillRemote()
+    if not remote then return end
+    RT.grabAckConnection = connect(remote.OnClientEvent, function(payload)
+        if type(payload) ~= "table" then return end
+        if payload.Kind == CFG.HoldingEventKind
+            and (payload.What == CFG.HoldingVictim or payload.What == CFG.HoldingPiece) then
+            RT.grabAccepted = true
+        elseif payload.Kind == CFG.HeldEventKind then
+            RT.grabAccepted = true
+        elseif payload.Kind == CFG.FreeEventKind then
+            RT.grabAccepted = false
+        end
+    end)
+end
+
+local function fireGrab(root, target)
+    local remote = getKillRemote()
+    if not remote then return end
+
+    aimGrabAtTarget(root, target)
+
+    local polish = RT.getMonsterPolishDictionary()
+    local camera = workspace.CurrentCamera
+    local payload
+    if polish and polish.On then
+        payload = {
+            [CFG.TasksKindKey] = CFG.GrabKind,
+            [CFG.GrabPressKey] = true,
+        }
+        if polish.Aim and polish.Aim.On and camera then
+            payload.Dir = RT.grabDirection(root, target)
+        end
+    else
+        payload = { [CFG.TasksKindKey] = CFG.GrabKind }
+    end
+    pcall(function() remote:FireServer(payload) end)
+end
+
+local function bindAutoBiteEvent()
+    if RT.autoBiteEventConnection then return end
+    local remote = getKillRemote()
+    if not remote then return end
+    RT.autoBiteEventConnection = connect(remote.OnClientEvent, function(payload)
+        if type(payload) ~= "table" or payload.Kind ~= CFG.HoldingEventKind then return end
+        RT.holdingVictimEvent = payload.What == CFG.HoldingVictim
+        if not RT.holdingVictimEvent then
+            RT.attackReadyConsumed = false
+            RT.consumedReadyAt = nil
+            genv.__monkey_esp_bite_state.victim = nil
+            genv.__monkey_esp_bite_state.step = 1
+        end
+    end)
+end
+
+local function isHoldingVictim()
+    local character = localPlayer.Character
+    local hold = character and character:FindFirstChild(CFG.GillaHoldName)
+    if hold and hold:IsA("ObjectValue") and typeof(hold.Value) == "Instance" then
+        local body = hold.Value:GetAttribute(CFG.BodyAttribute)
+        if not body or not CFG.MonsterBodies[body] then return true end
+    end
+    return RT.holdingVictimEvent
+end
+
+RT.findDummyTarget = function()
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    if not root then return nil end
+    local best = nil
+    local bestDistance = CFG.GrabAuraRange
+    for _, dummy in ipairs(CollectionService:GetTagged(CFG.DummyTag)) do
+        if dummy.Parent then
+            local part = dummy:IsA("BasePart") and dummy
+                or (dummy:IsA("Model") and (dummy.PrimaryPart or dummy:FindFirstChildOfClass("BasePart")) or nil)
+            if part then
+                local offset = part.Position - root.Position
+                local horizontal = Vector3.new(offset.X, 0, offset.Z).Magnitude
+                if horizontal <= bestDistance and math.abs(offset.Y) <= CFG.GrabAuraHeight then
+                    bestDistance = horizontal
+                    best = part
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function driveAutoBite(delta)
+    local biteState = genv.__monkey_esp_bite_state
+    local character = localPlayer.Character
+    local hold = character and character:FindFirstChild(CFG.GillaHoldName)
+    local holding = hold and hold:IsA("ObjectValue") and hold.Value ~= nil
+    local victim = hold and hold:IsA("ObjectValue") and typeof(hold.Value) == "Instance" and hold.Value or nil
+    if victim then
+        local body = victim:GetAttribute(CFG.BodyAttribute)
+        if body and CFG.MonsterBodies[body] then victim = nil end
+    end
+    local monsterAuto = S.autoBite
+        and localPlayer:GetAttribute(CFG.StatusAttribute) == CFG.StatusMonster
+        and victim ~= nil
+
+    if victim ~= biteState.victim then
+        biteState.victim = victim
+        biteState.step = 1
+        RT.attackReadyConsumed = false
+        RT.consumedReadyAt = nil
+        RT.lastAttackSentAt = 0
+        genv.__monkey_esp_bite_first_pending = victim ~= nil
+    end
+
+    if not monsterAuto then
+        restoreAttributes("autoBite")
+        RT.attackReadyConsumed = false
+        RT.consumedReadyAt = nil
+        biteState.victim = nil
+        biteState.step = 1
+        genv.__monkey_esp_bite_first_pending = false
+        pcall(localPlayer.SetAttribute, localPlayer, CFG.EatNextAttribute, nil)
+    else
+        bindAutoBiteEvent()
+        if os.clock() - RT.lastAttackSentAt >= CFG.AutoBiteBurstInterval then
+            local powerRemote = getMonsterPowerRemote()
+            local killRemote = getKillRemote()
+            local dictionary = getGrabAttackDictionary()
+            local body = character and character:GetAttribute(CFG.BodyAttribute)
+            local bodyConfig = dictionary and body and dictionary.Bodies and dictionary.Bodies[body]
+            local steps = dictionary and ((bodyConfig and bodyConfig.Steps) or dictionary.Steps)
+            local stepCount = type(steps) == "table" and #steps or 0
+            if stepCount < 1 then steps = { { Do = CFG.EatKind }, { Do = CFG.TearKind }, { Do = CFG.EatKind } } end
+            stepCount = #steps
+            if biteState.step < 1 or biteState.step > stepCount then biteState.step = 1 end
+            local step = steps[biteState.step]
+            local action = type(step) == "table" and step.Do or CFG.EatKind
+
+            if action == CFG.EatKind then
+                pcall(localPlayer.SetAttribute, localPlayer, CFG.EatNextAttribute, CFG.EatNextValue)
+                if powerRemote then
+                    pcall(function()
+                        powerRemote:FireServer({ [CFG.TasksKindKey] = CFG.EatKind })
+                    end)
+                end
+            elseif action == CFG.TearKind then
+                if killRemote then
+                    pcall(function()
+                        killRemote:FireServer({ [CFG.TasksKindKey] = CFG.TearKind })
+                    end)
+                end
+            elseif action == CFG.AttackKind then
+                if powerRemote then
+                    pcall(function()
+                        powerRemote:FireServer({ [CFG.TasksKindKey] = CFG.AttackKind })
+                    end)
+                end
+            elseif powerRemote then
+                pcall(function()
+                    powerRemote:FireServer({ [CFG.TasksKindKey] = action })
+                end)
+            end
+
+            pcall(localPlayer.SetAttribute, localPlayer, getAttackReadyAttribute(), 0)
+            RT.lastAttackSentAt = os.clock()
+            genv.__monkey_esp_bite_first_pending = false
+            RT.attackReadyConsumed = true
+            RT.consumedReadyAt = 0
+            biteState.step = biteState.step % stepCount + 1
+            genv.__monkey_esp_bite_step = step
+        end
+    end
+
+    local dummyTarget = nil
+    if not holding and S.autoBite and isOrdinaryMonkey() then dummyTarget = RT.findDummyTarget() end
+
+    if not monkeyFastEnabled() or not isOrdinaryMonkey() or not (holding or dummyTarget) then
+        RT.fastAttackClock = 0
+        RT.fastTearClock = 0
+        RT.fastBiteClock = 0
+        return
+    end
+
+    RT.killRemote = getKillRemote()
+    local powerRemote = getMonsterPowerRemote()
+
+    RT.fastAttackClock += delta or 0
+    if RT.fastAttackClock >= CFG.FastAttackInterval then
+        RT.fastAttackClock = 0
+        if powerRemote then
+            pcall(function()
+                powerRemote:FireServer({ [CFG.TasksKindKey] = CFG.AttackKind })
+            end)
+        end
+    end
+
+    RT.fastTearClock += delta or 0
+    if RT.fastTearClock >= CFG.FastTearInterval then
+        RT.fastTearClock = 0
+        if RT.killRemote then
+            pcall(function()
+                RT.killRemote:FireServer({ [CFG.TasksKindKey] = CFG.TearKind })
+            end)
+        end
+    end
+
+    RT.fastBiteClock += delta or 0
+    if RT.fastBiteClock >= CFG.FastBiteInterval then
+        RT.fastBiteClock = 0
+        if powerRemote then
+            pcall(function()
+                powerRemote:FireServer({ [CFG.TasksKindKey] = CFG.EatKind })
+            end)
+        end
+    end
+end
+
+RT.autoKillAllClock = 0
+RT.autoKillAllBusy = false
+local findNearestAliveMonkey
+
+local function driveAutoKillAll(delta)
+    if not S.autoKillAll then return end
+    if RT.autoKillAllBusy then return end
+    if localPlayer:GetAttribute(CFG.StatusAttribute) ~= CFG.StatusMonster then return end
+    local okActive, active = pcall(RT.isRoundActive)
+    if not okActive or not active then return end
+    RT.autoKillAllClock = (RT.autoKillAllClock or 0) + (delta or 0)
+    if RT.autoKillAllClock < CFG.AutoKillAllInterval then return end
+    RT.autoKillAllClock = 0
+
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    if not root then return end
+    local hold = character:FindFirstChild(CFG.GillaHoldName)
+    if hold and hold:IsA("ObjectValue") and hold.Value then return end
+
+    local target, dist = findNearestAliveMonkey(root.Position)
+    if not target or not target.Parent then return end
+
+    RT.autoKillAllBusy = true
+    task.spawn(function()
+        local ok = pcall(function()
+            local char = localPlayer.Character
+            local r = char and char:FindFirstChild(CFG.RootPartName)
+            local tChar = target.Parent
+            local tRoot = tChar and tChar:FindFirstChild(CFG.RootPartName)
+            if not r or not tRoot then return end
+            if localPlayer:GetAttribute(CFG.StatusAttribute) ~= CFG.StatusMonster then return end
+            local holdNow = char and char:FindFirstChild(CFG.GillaHoldName)
+            if holdNow and holdNow:IsA("ObjectValue") and holdNow.Value then return end
+
+            local oldCf = r.CFrame
+            local oldVel = r.AssemblyLinearVelocity
+            local oldAng = r.AssemblyAngularVelocity
+            local to = tRoot.Position - r.Position
+            local flat = Vector3.new(to.X, 0, to.Z)
+            if flat.Magnitude < 0.001 then flat = r.CFrame.LookVector end
+            flat = flat.Unit
+            local blinkCf = CFrame.new(tRoot.Position - flat * CFG.AutoKillAllBackOffset, tRoot.Position)
+
+            local sent = pcall(function()
+                r.CFrame = blinkCf
+                r.AssemblyLinearVelocity = Vector3.zero
+                r.AssemblyAngularVelocity = Vector3.zero
+                task.wait(CFG.AutoKillAllPreFire)
+                local liveRoot = localPlayer.Character and localPlayer.Character:FindFirstChild(CFG.RootPartName)
+                local liveTarget = target.Parent and target.Parent:FindFirstChild(CFG.RootPartName)
+                if liveRoot and liveTarget then
+                    local t = { root = liveTarget, distance = (liveTarget.Position - liveRoot.Position).Magnitude }
+                    fireGrab(liveRoot, t)
+                end
+                task.wait(math.max(CFG.AutoKillAllHold - CFG.AutoKillAllPreFire, 0))
+            end)
+
+            pcall(function()
+                local liveRoot = localPlayer.Character and localPlayer.Character:FindFirstChild(CFG.RootPartName)
+                if liveRoot and liveRoot.Parent then
+                    liveRoot.CFrame = oldCf
+                    liveRoot.AssemblyLinearVelocity = oldVel
+                    liveRoot.AssemblyAngularVelocity = oldAng
+                end
+            end)
+
+            return sent
+        end)
+        RT.autoKillAllBusy = false
+    end)
+end
+
+local function driveGrabAura(delta)
+    RT.grabAimClock += delta or 0
+    RT.bindGrabAck()
+
+    if S.autoKillAll then
+        restoreOverrides("grabAura")
+        return
+    end
+
+    if not S.grabAura and not S.autoGrab then
+        restoreOverrides("grabAura")
+        return
+    end
+    if localPlayer:GetAttribute(CFG.StatusAttribute) ~= CFG.StatusMonster then
+        restoreOverrides("grabAura")
+        return
+    end
+
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    if not root then return end
+    local hold = character:FindFirstChild(CFG.GillaHoldName)
+    if hold and hold:IsA("ObjectValue") and hold.Value then
+        RT.grabAccepted = true
+        return
+    end
+    RT.grabAccepted = false
+
+    applyGrabAuraRange()
+
+    local target = nil
+    local closeTarget = nil
+
+    if S.grabAura then
+        target = findGrabTarget(root, CFG.GrabAuraRange, CFG.GrabAuraHeight)
+    end
+
+    if S.autoGrab then
+        closeTarget = findGrabTarget(root, CFG.AutoGrabRange, CFG.AutoGrabHeight)
+        if closeTarget and (not target or closeTarget.distance < target.distance) then
+            target = closeTarget
+        end
+    end
+
+    if not target then return end
+
+    if target ~= RT.grabLastTarget then
+        RT.grabLastTarget = target
+        RT.grabAimClock = math.huge
+    end
+
+    if S.grabAura then
+        RT.autoGrabClock = 0
+        fireGrab(root, target)
+        return
+    end
+
+    if target.distance > CFG.GrabSafeRange then return end
+    RT.autoGrabClock += delta or 0
+    if RT.autoGrabClock < CFG.AutoGrabInterval then return end
+    RT.autoGrabClock = 0
+    fireGrab(root, target)
+end
+
+local tasksRemote = nil
+local wiresRemote = nil
+local roundRemote = nil
+local tasksDictionary = nil
+local wiresDictionary = nil
+local tasksEventConnection = nil
+local wiresEventConnection = nil
+local roundEventConnection = nil
+local taskClock = 0
+local nextTaskSendAt = 0
+local gaugeLastAt = 0
+local promptCache = {}
+local promptCacheClock = 0
+local promptLast = setmetatable({}, { __mode = "k" })
+local doneModels = setmetatable({}, { __mode = "k" })
+local openTaskModel = nil
+local openTaskType = nil
+local openTaskState = nil
+local taskQueue = {}
+local taskQueueIndex = 1
+local taskPromptPending = setmetatable({}, { __mode = "k" })
+
+RT.taskDebug = function()
+    return { queue = taskQueue, index = taskQueueIndex, model = openTaskModel, state = openTaskState }
+end
+
+local function taskRuntime()
+    local runtime = genv.__monkey_esp_task_runtime
+    if type(runtime) ~= "table" then
+        runtime = {}
+        genv.__monkey_esp_task_runtime = runtime
+    end
+    return runtime
+end
+
+local function signatureValue(value, depth)
+    local valueType = type(value)
+    if valueType == "nil" then return "n" end
+    if valueType == "boolean" then return value and "T" or "F" end
+    if valueType == "number" then return string.format("%.6g", value) end
+    if valueType == "string" then return "s" .. value end
+    if typeof(value) == "Instance" then return "i" .. tostring(value.Name) end
+    if valueType ~= "table" or depth >= 3 then return "?" end
+    local keys = {}
+    for key in pairs(value) do
+        if type(key) == "number" or type(key) == "string" then keys[#keys + 1] = key end
+    end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local parts = {}
+    for index = 1, math.min(#keys, 64) do
+        parts[#parts + 1] = tostring(keys[index]) .. ":" .. signatureValue(value[keys[index]], depth + 1)
+    end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+
+local function taskStateSignature(state)
+    return signatureValue(state, 0)
+end
+
+local function wireSignature(payload)
+    return signatureValue(payload, 0)
+end
+
+local function getRemote(folderName, remoteName)
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local classes = source and source:FindFirstChild("ReplicatedClasses")
+    local folder = classes and classes:FindFirstChild(folderName)
+    return folder and folder:FindFirstChild(remoteName) or nil
+end
+
+local function getTasksRemote()
+    if tasksRemote and tasksRemote.Parent then return tasksRemote end
+    tasksRemote = getRemote("Tasks", CFG.TasksRemoteName)
+    return tasksRemote
+end
+
+local function getWiresRemote()
+    if wiresRemote and wiresRemote.Parent then return wiresRemote end
+    wiresRemote = getRemote(CFG.WiresFolderName, CFG.WiresRemoteName)
+    return wiresRemote
+end
+
+local function getRoundRemote()
+    if roundRemote and roundRemote.Parent then return roundRemote end
+    roundRemote = getRemote("Round", CFG.RoundRemoteName)
+    return roundRemote
+end
+
+local function getTasksDictionary()
+    if tasksDictionary ~= nil then return tasksDictionary end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild(CFG.TasksDictName)
+    if not module then
+        tasksDictionary = false
+        return false
+    end
+    local ok, dictionary = pcall(require, module)
+    tasksDictionary = ok and type(dictionary) == "table" and dictionary or false
+    return tasksDictionary
+end
+
+local function getWiresDictionary()
+    if wiresDictionary ~= nil then return wiresDictionary end
+    local source = ReplicatedStorage:FindFirstChild("Source")
+    local folder = source and source:FindFirstChild("ReplicatedDictionaries")
+    local module = folder and folder:FindFirstChild(CFG.WiresDictName)
+    if not module then
+        wiresDictionary = false
+        return false
+    end
+    local ok, dictionary = pcall(require, module)
+    wiresDictionary = ok and type(dictionary) == "table" and dictionary or false
+    return wiresDictionary
+end
+
+local function clearTaskQueue(keepOpen)
+    table.clear(taskQueue)
+    taskQueueIndex = 1
+    if not keepOpen then
+        nextTaskSendAt = 0
+        gaugeLastAt = 0
+    end
+    if not keepOpen then
+        openTaskModel = nil
+        openTaskType = nil
+        openTaskState = nil
+    end
+    local runtime = taskRuntime()
+    runtime.Mode = nil
+    runtime.WireState = nil
+    runtime.WireSignature = nil
+    runtime.StateSignature = nil
+    runtime.EmptySignature = nil
+    runtime.EmptyAt = nil
+    runtime.PendingRoundWires = nil
+    runtime.WaitForState = nil
+    runtime.WaitStateSince = nil
+    RT.currentTaskPosition = nil
+    if type(runtime.BatteryPending) == "table" then table.clear(runtime.BatteryPending) end
+    RT.valveActive = false
+    RT.valveModel = nil
+    RT.valveBurstSent = nil
+    RT.valveBurstAt = nil
+    RT.valveFallback = nil
+    RT.crankActive = false
+    RT.crankModel = nil
+end
+
+local function abandonCurrentTask(reason)
+    local runtime = taskRuntime()
+    local model = openTaskModel
+    if model then
+        runtime.AbandonedModel = model
+        runtime.AbandonedAt = os.clock()
+    end
+    runtime.AbandonReason = reason
+    clearTaskQueue()
+end
+
+local function queueTask(payload, target, delay, dynamic)
+    if type(payload) == "table" then
+        table.insert(taskQueue, {
+            Payload = payload,
+            Target = target,
+            Delay = delay or CFG.TasksWireDelay,
+            Dynamic = dynamic,
+        })
+    end
+end
+
+local function queueTaskInput(data, delay, dynamic)
+    queueTask({ [CFG.TasksKindKey] = CFG.TasksInputKind, [CFG.TasksDataKey] = data }, nil, delay, dynamic)
+end
+
+local function rowValue(dictionary, group, key, fallback)
+    if type(dictionary) ~= "table" then return fallback end
+    local types = dictionary.Types
+    local row = type(types) == "table" and types[group] or nil
+    if type(row) ~= "table" or type(row[key]) ~= "number" then return fallback end
+    return row[key]
+end
+
+local function dictionaryRow(dictionary, group)
+    if type(dictionary) ~= "table" or type(dictionary.Types) ~= "table" then return nil end
+    local row = dictionary.Types[group]
+    return type(row) == "table" and row or nil
+end
+
+local function valueIndex(list, value)
+    if type(list) ~= "table" then return nil end
+    for index, item in ipairs(list) do
+        if item == value then return index end
+    end
+    return nil
+end
+
+local function stateList(state, names)
+    if type(state) ~= "table" then return nil end
+    for _, name in ipairs(names) do
+        if type(state[name]) == "table" then return state[name] end
+    end
+    return nil
+end
+
+local function listHasValue(list, value)
+    if type(list) ~= "table" then return false end
+    local direct = list[value]
+    if direct == true then return true end
+    if type(direct) == "number" and direct ~= 0 then return true end
+    for _, item in ipairs(list) do
+        if item == value then return true end
+    end
+    return false
+end
+
+local function switchIsOn(model, index, row, state)
+    local list = stateList(state, { "On", "Lit", "Lights", "Flipped", "Switches", "Done", "Solved", "Finished", "Green", "Active" })
+    if list then
+        local direct = list[index]
+        if direct ~= nil then
+            if direct == true then return true end
+            if type(direct) == "number" then return direct ~= 0 end
+            if direct == false then return false end
+        end
+        if listHasValue(list, index) then return true end
+    end
+    if typeof(model) ~= "Instance" then return false end
+    local group = model:FindFirstChild(tostring(index))
+    if not group then return false end
+    local light = group:FindFirstChild((type(row) == "table" and row.Light) or "Light")
+    if not light then return false end
+    local flag = light:GetAttribute("On")
+    if flag == nil then flag = light:GetAttribute("Lit") end
+    if flag == nil then flag = light:GetAttribute("TaskOn") end
+    if flag ~= nil then return flag == true or tonumber(flag) == 1 end
+    local green = type(row) == "table" and row.Green or nil
+    if typeof(green) == "Color3" and typeof(light.Color) == "Color3" then
+        local color = light.Color
+        local spread = math.abs(color.R - green.R) + math.abs(color.G - green.G) + math.abs(color.B - green.B)
+        return spread < 0.12
+    end
+    return false
+end
+
+local function switchLightSignature(model, modelType)
+    if typeof(model) ~= "Instance" then return "" end
+    local kind = modelType or model.Name
+    if not string.find(kind, "Switch", 1, true) then return "" end
+    local dictionary = getTasksDictionary()
+    local row = dictionaryRow(dictionary, "SwitchBox")
+    local switches = rowValue(dictionary, "SwitchBox", "Switches", 6)
+    local parts = {}
+    for index = 1, switches do
+        parts[#parts + 1] = switchIsOn(model, index, row, nil) and "T" or "F"
+    end
+    return "lights=" .. table.concat(parts)
+end
+
+local function activeTaskSignature()
+    return taskStateSignature(openTaskState) .. "|" .. switchLightSignature(openTaskModel, openTaskType)
+end
+
+local function countBatteryParts(model, row)
+    local slots = 0
+    local batteries = 0
+    if typeof(model) ~= "Instance" then return batteries, slots end
+    local unit = model:FindFirstChild((type(row) == "table" and row.Unit) or "BatteryUnit")
+    while true do
+        local holder = unit and unit:FindFirstChild(tostring(slots + 1))
+        local frame = holder and holder:FindFirstChild("Frame")
+        if not frame or not frame:IsA("BasePart") then break end
+        slots += 1
+    end
+    local prefix = type(row) == "table" and row.Battery or "Battery"
+    while true do
+        local battery = model:FindFirstChild(prefix .. tostring(batteries + 1))
+        if not battery or not battery:IsA("Model") then break end
+        batteries += 1
+    end
+    return batteries, slots
+end
+
+local buildWiresQueue = nil
+
+local function buildTaskQueue(model, modelType, payload)
+    local previousValveModel = RT.valveModel
+    local previousValveTurned = RT.valveTurned
+    clearTaskQueue()
+    if not model then return end
+    openTaskModel = model
+    openTaskType = type(payload) == "table" and payload.Type or modelType
+    openTaskState = type(payload) == "table" and payload.State or nil
+    local runtime = taskRuntime()
+    runtime.Mode = "tasks"
+    runtime.StateSignature = activeTaskSignature()
+    local dictionary = getTasksDictionary()
+    local name = model.Name
+    local kind = modelType or name
+    local state = openTaskState
+    local payloadType = type(payload) == "table" and (payload.Type or payload.Puzzle or payload.Kind) or nil
+
+    if payloadType == CFG.TasksCrankKind or string.find(kind, "Crank", 1, true)
+        or string.find(name, "Crank", 1, true) then
+        RT.crankModel = model
+        RT.crankActive = true
+        RT.crankNext = type(state) == "table" and state.Next or payload.Next
+        RT.crankLastAt = 0
+        return
+    end
+    if string.find(kind, "Valve", 1, true) or string.find(name, "Valve", 1, true) then
+        local rotations = rowValue(dictionary, "ValveTask", "Rotations", 8)
+        local ack = tonumber(type(state) == "table" and state.Turned or nil)
+        RT.valveTarget = tonumber(type(state) == "table" and state.Target or nil)
+            or math.pi * 2 * rotations
+        if ack then
+            RT.valveTurned = ack
+        elseif previousValveModel ~= model or type(previousValveTurned) ~= "number" then
+            RT.valveTurned = 0
+        end
+        RT.valveSent = RT.valveTurned
+        RT.valveBurstSent = nil
+        RT.valveBurstAt = nil
+        RT.valveFallback = nil
+        RT.valveModel = model
+        RT.valveActive = true
+        RT.valveLastAt = 0
+        return
+    end
+
+    if string.find(kind, "Wiring", 1, true) or string.find(name, "Wiring", 1, true)
+        or string.find(kind, "Wire", 1, true) or string.find(name, "Wire", 1, true) then
+        buildWiresQueue(payload, "tasks")
+        return
+    end
+
+    if string.find(kind, "Switch", 1, true) or string.find(name, "Switch", 1, true) then
+        local switches = rowValue(dictionary, "SwitchBox", "Switches", 6)
+        local row = dictionaryRow(dictionary, "SwitchBox")
+        local delay = math.max(rowValue(dictionary, "SwitchBox", "Cooldown", CFG.TasksSwitchDelay), CFG.TasksWireDelay)
+        for index = 1, switches do
+            if not switchIsOn(model, index, row, state) then
+                queueTaskInput({ [CFG.TaskSwitchKey] = index }, delay)
+            end
+        end
+    elseif string.find(kind, "Batter", 1, true) or string.find(name, "Battery", 1, true) then
+        local row = dictionaryRow(dictionary, "ReplaceBatteries")
+        local moveTime = rowValue(dictionary, "ReplaceBatteries", "MoveTime", 0.18)
+        local delay = math.max(CFG.TasksBatteryDelay, moveTime)
+        local batteryCount, slotCount = countBatteryParts(model, row)
+        if batteryCount < 1 then batteryCount = 6 end
+        if slotCount < 1 then slotCount = batteryCount end
+        local placed = type(state) == "table" and type(state.Placed) == "table" and state.Placed or {}
+        local runtime = taskRuntime()
+        if type(runtime.BatteryPending) ~= "table" then runtime.BatteryPending = {} end
+        local pending = runtime.BatteryPending[model]
+        if type(pending) ~= "table" then
+            pending = {}
+            runtime.BatteryPending[model] = pending
+        end
+        local now = os.clock()
+        for battery, record in pairs(pending) do
+            local current = tonumber(placed[battery]) or 0
+            if current == record.slot or current == 0 and now - record.at >= CFG.TasksBatteryRetry then
+                pending[battery] = nil
+            end
+        end
+        local function slotBusy(slot)
+            for battery = 1, batteryCount do
+                local current = tonumber(placed[battery]) or 0
+                local record = pending[battery]
+                if current == slot or record and record.slot == slot then return true end
+            end
+            return false
+        end
+        for battery = 1, batteryCount do
+            local current = tonumber(placed[battery]) or 0
+            if current == 0 and not pending[battery] then
+                for slot = 1, slotCount do
+                    if not slotBusy(slot) then
+                        pending[battery] = { slot = slot, at = now }
+                        queueTaskInput({ [CFG.TaskBatteryKey] = battery, [CFG.TaskSlotKey] = slot }, delay)
+                        break
+                    end
+                end
+            end
+        end
+    elseif string.find(kind, "Gauge", 1, true) or string.find(kind, "Pressure", 1, true)
+        or string.find(name, "Gauge", 1, true) or string.find(name, "Pressure", 1, true) then
+        local hits = tonumber(type(state) == "table" and state.Need or nil)
+            or rowValue(dictionary, "PressureGauge", "Hits", 8)
+        local doneHits = tonumber(type(state) == "table" and state.Hits or nil) or 0
+        hits = math.max(0, hits - doneHits)
+        local delay = math.max(rowValue(dictionary, "PressureGauge", "HitCooldown", CFG.TasksGaugeDelay), CFG.TasksGaugeDelay)
+        local runtime = taskRuntime()
+        runtime.WaitForState = hits > 0
+        if hits > 0 then
+            queueTaskInput({ [CFG.TaskGaugeKey] = 0 }, delay, CFG.TaskGaugeDynamic)
+        end
+    elseif string.find(kind, "Lever", 1, true) or string.find(name, "Lever", 1, true) then
+        local push = math.max(0.01, rowValue(dictionary, "LeverPull", "Push", 0.04))
+        local maxCps = math.max(1, rowValue(dictionary, "LeverPull", "MaxCps", 12))
+        local delay = math.max(CFG.TasksLeverDelay, 1 / maxCps)
+        local progress = tonumber(type(state) == "table" and state.P or nil) or 0
+        progress = math.clamp(progress, 0, 1)
+        local locked = type(state) == "table"
+            and (state.Locked == true or state.Done == true or state.Complete == true or state.Solved == true)
+        if not locked and progress < 1 then
+            local remaining = math.ceil((1 - progress) / push)
+            remaining = math.clamp(remaining + 2, 1, 60)
+            for _ = 1, remaining do
+                queueTaskInput({ [CFG.TaskLeverKey] = true }, delay)
+            end
+            local runtime = taskRuntime()
+            runtime.WaitForState = true
+            runtime.WaitStateSince = os.clock()
+        end
+    end
+end
+
+buildWiresQueue = function(payload, mode)
+    local isTaskMode = mode ~= "round" and mode ~= "solo"
+    clearTaskQueue(isTaskMode)
+    local runtime = taskRuntime()
+    local data = type(payload) == "table" and payload or {}
+    if type(data.State) == "table" then data = data.State end
+    local dictionary = getWiresDictionary()
+    local symbols = type(dictionary) == "table" and dictionary.Shapes
+        and dictionary.Shapes.Symbols or nil
+    local count = type(symbols) == "table" and #symbols or 6
+    local leftList = type(data.Left) == "table" and data.Left or nil
+    local rightList = type(data.Right) == "table" and data.Right or nil
+    if leftList and #leftList > 0 then count = #leftList end
+    local model = data.Model or (type(payload) == "table" and payload.Model or nil)
+    if typeof(model) == "Instance" then
+        local detected = 0
+        for _, child in ipairs(model:GetChildren()) do
+            if string.match(child.Name, "^%d+$")
+                and child:FindFirstChild("LeftWire")
+                and child:FindFirstChild("RightWire") then
+                detected += 1
+            end
+        end
+        if detected > 0 then count = detected end
+    end
+    local id = data.Id
+    if id == nil and type(payload) == "table" then id = payload.Id end
+    if isTaskMode then mode = "tasks" end
+    runtime.Mode = mode
+    runtime.WireState = payload
+    runtime.WireSignature = wireSignature(payload)
+    if mode == "tasks" then runtime.StateSignature = runtime.WireSignature end
+    local done = type(data.Done) == "table" and data.Done or {}
+    local wrong = tonumber(data.Wrong) or nil
+    local solved = {}
+    for _, index in ipairs(done) do solved[tonumber(index) or index] = true end
+    for index, value in pairs(done) do
+        if value == true then solved[tonumber(index) or index] = true end
+    end
+    local function pairDone(left)
+        return solved[left] == true
+    end
+    local function queuePair(left, right)
+        if isTaskMode then
+            queueTask({
+                [CFG.TasksKindKey] = CFG.TasksInputKind,
+                [CFG.TasksDataKey] = { L = left, R = right },
+            }, nil, CFG.TasksWireDelay)
+        elseif mode == "solo" then
+            queueTask({
+                [CFG.TasksKindKey] = CFG.TasksConnectKind,
+                Id = id,
+                L = left,
+                R = right,
+            }, "solo")
+        elseif mode == "round" then
+            queueTask({
+                [CFG.TasksKindKey] = CFG.TasksSkillCheckKind,
+                Wire = { L = left, R = right },
+            }, "round")
+        elseif id ~= nil then
+            queueTask({
+                [CFG.TasksKindKey] = CFG.TasksConnectKind,
+                Id = id,
+                L = left,
+                R = right,
+            }, "solo")
+        else
+            queueTask({
+                [CFG.TasksKindKey] = CFG.TasksSkillCheckKind,
+                Wire = { L = left, R = right },
+            }, "round")
+        end
+    end
+    if leftList and rightList then
+        for left, symbol in ipairs(leftList) do
+            if not pairDone(left) and left ~= wrong then
+                local right = valueIndex(rightList, symbol)
+                if right then queuePair(left, right) end
+            end
+        end
+    else
+        for left = 1, count do
+            if not pairDone(left) and left ~= wrong then
+                for right = 1, count do
+                    queuePair(left, right)
+                end
+            end
+        end
+    end
+end
+
+local function reconcileTaskQueue()
+    local runtime = taskRuntime()
+    local mode = runtime.Mode
+    if mode == "tasks" then
+        if not openTaskModel or not openTaskModel.Parent then return end
+        local signature = runtime.WireState and wireSignature(runtime.WireState)
+            or activeTaskSignature()
+        if runtime.StateSignature == signature then return end
+        buildTaskQueue(openTaskModel, openTaskType, {
+            [CFG.TasksKindKey] = "Open",
+            Model = openTaskModel,
+            Type = openTaskType,
+            State = openTaskState,
+        })
+        return
+    end
+    if (mode == "round" or mode == "solo") and runtime.WireState then
+        local signature = wireSignature(runtime.WireState)
+        if runtime.WireSignature ~= signature then
+            buildWiresQueue(runtime.WireState, mode)
+        end
+    end
+end
+
+local function bindTaskEvents()
+    local remote = getTasksRemote()
+    if remote and not tasksEventConnection then
+        tasksEventConnection = connect(remote.OnClientEvent, function(payload)
+            if type(payload) ~= "table" then return end
+            local kind = payload[CFG.TasksKindKey]
+            if kind == "Open" then
+                openTaskModel = payload.Model
+                openTaskType = payload.Type
+                openTaskState = payload.State
+                if openTaskModel then taskPromptPending[openTaskModel] = nil end
+                buildTaskQueue(openTaskModel, openTaskType, payload)
+            elseif kind == "State" and openTaskModel and payload.Model == openTaskModel then
+                openTaskState = payload.State
+                local runtime = taskRuntime()
+                runtime.WaitStateSince = nil
+                if runtime.Mode == "tasks" and runtime.WireState then
+                    runtime.WireState.State = payload.State
+                end
+                local st = payload.State
+                local done = st and (st.Solved == true or st.Completed == true or st.Locked == true or st.Done == true)
+                local leverDone = st and tonumber(st.P) ~= nil and tonumber(st.P) >= 1
+                if done or leverDone then
+                    runtime.WaitForState = false
+                    reconcileTaskQueue()
+                elseif runtime.WaitForState then
+                    runtime.WaitForState = false
+                    buildTaskQueue(openTaskModel, openTaskType, {
+                        [CFG.TasksKindKey] = "State",
+                        Model = openTaskModel,
+                        Type = openTaskType,
+                        State = payload.State,
+                    })
+                else
+                    reconcileTaskQueue()
+                end
+            elseif kind == "Round" and openTaskModel and payload.Model == openTaskModel then
+                openTaskState = payload.State
+                buildTaskQueue(openTaskModel, openTaskType, payload)
+            elseif (kind == "Close" or kind == "Completed") and
+                (payload.Model == nil or payload.Model == openTaskModel) then
+                if kind == "Completed" and payload.Model then doneModels[payload.Model] = true end
+                if kind == "Close" and payload.Model and not doneModels[payload.Model] then
+                abandonCurrentTask("close")
+            else
+                clearTaskQueue()
+            end
+            end
+        end)
+    end
+
+    local wires = getWiresRemote()
+    if wires and not wiresEventConnection then
+        wiresEventConnection = connect(wires.OnClientEvent, function(payload)
+            if type(payload) ~= "table" then return end
+            local kind = payload[CFG.TasksKindKey]
+            if kind == "State" or kind == "Open" then
+                local data = type(payload.State) == "table" and payload.State or payload
+                if type(data.Left) == "table" or data.Id ~= nil then
+                    buildWiresQueue(payload, "solo")
+                end
+            elseif kind == "Solved" or kind == "Completed" or kind == "Done" then
+                clearTaskQueue()
+            elseif kind == "Closed" or kind == "Close" then
+                abandonCurrentTask("wires-close")
+            end
+        end)
+    end
+
+    local round = getRoundRemote()
+    if round and not roundEventConnection then
+        roundEventConnection = connect(round.OnClientEvent, function(payload)
+            if type(payload) ~= "table" then return end
+            if payload.Kind ~= "TaskPuzzle" then return end
+            if payload.Puzzle ~= "Wires" then
+                if payload.Solved then clearTaskQueue() end
+                return
+            end
+            if payload.Solved then
+                clearTaskQueue()
+                return
+            end
+            local station = payload.Station
+            local current = localPlayer:GetAttribute("TaskStation")
+            if station ~= nil and station ~= current then
+                local runtime = taskRuntime()
+                runtime.PendingRoundWires = payload
+                runtime.PendingAt = os.clock()
+                return
+            end
+            buildWiresQueue(payload, "round")
+        end)
+    end
+end
+
+local function taskKindOf(model)
+    local current = model
+    while current and current ~= workspace do
+        local name = current.Name
+        if string.find(name, "Switch", 1, true)
+            or string.find(name, "Batter", 1, true)
+            or string.find(name, "Valve", 1, true)
+            or string.find(name, "Gauge", 1, true)
+            or string.find(name, "Lever", 1, true)
+            or string.find(name, "Wiring", 1, true)
+            or string.find(name, "Wire", 1, true) then
+            return name
+        end
+        current = current.Parent
+    end
+    return nil
+end
+
+local function taskTargetCFrame(targetPosition)
+    if typeof(targetPosition) ~= "Vector3" then return nil end
+    return CFrame.new(targetPosition)
+end
+
+local function teleportToTask(targetPosition)
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    local cf = taskTargetCFrame(targetPosition)
+    if not root or not cf then return false end
+    local ok = pcall(function()
+        root.CFrame = cf
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end)
+    return ok
+end
+
+local function refreshTaskPrompts()
+    table.clear(promptCache)
+    local dictionary = getTasksDictionary()
+    local promptName = type(dictionary) == "table" and dictionary.Prompt
+        and dictionary.Prompt.Name or "TaskPrompt"
+    for _, object in ipairs(workspace:GetDescendants()) do
+        if object:IsA("ProximityPrompt") then
+            local model = object:FindFirstAncestorOfClass("Model")
+            local kind = model and taskKindOf(model)
+            local okAction, action = pcall(function() return object.Action end)
+            if object.Name == promptName or kind
+                or (okAction and (action == "Fix wiring" or action == "Use")) then
+                table.insert(promptCache, object)
+            end
+        end
+    end
+end
+
+local function modelIsDone(model)
+    local current = model
+    while current and current ~= workspace do
+        if doneModels[current] or current:GetAttribute("TaskCompleted")
+            or current:GetAttribute("Solved") then return true end
+        current = current.Parent
+    end
+    return false
+end
+
+RT.driveValveTask = function()
+    if not RT.valveActive or not S.instantTasks then return end
+    local model = RT.valveModel
+    if not model or not model.Parent or modelIsDone(model) then
+        RT.valveActive = false
+        RT.valveModel = nil
+        return
+    end
+    local state = type(openTaskState) == "table" and openTaskState or {}
+    if state.Solved == true or state.Completed == true then
+        RT.valveActive = false
+        RT.valveModel = nil
+        return
+    end
+    local dictionary = getTasksDictionary()
+    local rotations = rowValue(dictionary, "ValveTask", "Rotations", 8)
+    local target = tonumber(state.Target) or tonumber(RT.valveTarget)
+        or math.pi * 2 * rotations
+    RT.valveTarget = target
+    local ack = tonumber(state.Turned) or 0
+    if ack + 0.001 >= target then
+        RT.valveActive = false
+        RT.valveModel = nil
+        return
+    end
+    local remote = getTasksRemote()
+    if not remote then return end
+
+    local now = os.clock()
+    local sendInterval = math.max(0, tonumber(
+        rowValue(dictionary, "ValveTask", "Send", CFG.TasksValveSendInterval))
+        or CFG.TasksValveSendInterval)
+
+    if RT.valveBurstSent ~= target then
+        RT.valveBurstSent = target
+        RT.valveBurstAt = now
+        RT.valveFallback = false
+        RT.valveTurned = target
+        RT.valveSent = target
+        pcall(function()
+            remote:FireServer({
+                [CFG.TasksKindKey] = CFG.TasksInputKind,
+                [CFG.TasksDataKey] = { [CFG.TaskValveKey] = target },
+            })
+        end)
+        RT.valveSends = (RT.valveSends or 0) + 1
+        return
+    end
+
+    if not RT.valveFallback then
+        if now - (RT.valveBurstAt or now) < math.max(0.5, sendInterval * 3) then return end
+        RT.valveFallback = true
+        RT.valveTurned = ack
+        RT.valveSent = -math.huge
+        RT.valveLastAt = 0
+    end
+    if now - (RT.valveLastAt or 0) < sendInterval then return end
+    RT.valveLastAt = now
+    local maxStep = math.rad(math.max(1,
+        tonumber(rowValue(dictionary, "ValveTask", "MaxStep", 100)) or 100))
+    local turned = math.max(ack, tonumber(RT.valveTurned) or ack)
+    if turned < target - 0.0001 then turned = math.min(target, turned + maxStep) end
+    if math.abs(turned - (tonumber(RT.valveSent) or -math.huge)) <= 0.0001 then return end
+    pcall(function()
+        remote:FireServer({
+            [CFG.TasksKindKey] = CFG.TasksInputKind,
+            [CFG.TasksDataKey] = { [CFG.TaskValveKey] = turned },
+        })
+    end)
+    RT.valveTurned = turned
+    RT.valveSent = turned
+    RT.valveSends = (RT.valveSends or 0) + 1
+end
+
+RT.driveCrankTask = function()
+    if not RT.crankActive or not S.instantTasks then return end
+    local model = RT.crankModel
+    if not model or not model.Parent or modelIsDone(model) then
+        RT.crankActive = false
+        RT.crankModel = nil
+        return
+    end
+    local state = type(openTaskState) == "table" and openTaskState or {}
+    if state.Solved == true or state.Completed == true then
+        RT.crankActive = false
+        RT.crankModel = nil
+        return
+    end
+    local now = os.clock()
+    if now - (RT.crankLastAt or 0) < CFG.TasksCrankInterval then return end
+    RT.crankLastAt = now
+    local remote = getRoundRemote() or getWiresRemote()
+    if not remote then return end
+    local side = RT.crankNext
+    if side ~= "L" and side ~= "R" then
+        side = RT.crankSide == "L" and "R" or "L"
+        RT.crankSide = side
+    end
+    pcall(function()
+        remote:FireServer({
+            [CFG.TasksKindKey] = CFG.TasksSkillCheckKind,
+            Crank = side,
+        })
+    end)
+    RT.crankSends = (RT.crankSends or 0) + 1
+end
+
+local function gaugeSweetCenter()
+    local dictionary = getTasksDictionary()
+    local row = dictionaryRow(dictionary, "PressureGauge")
+    local path = type(row) == "table" and row.SweetSpot or nil
+    local gui = localPlayer:FindFirstChild("PlayerGui")
+    local object = nil
+    if type(path) == "table" and gui then
+        local function findByPath(root)
+            local node = root
+            for _, name in ipairs(path) do
+                if typeof(node) ~= "Instance" then return nil end
+                node = node:FindFirstChild(name)
+            end
+            return node
+        end
+        object = findByPath(gui)
+        if not object then
+            for _, desc in ipairs(gui:GetDescendants()) do
+                if desc:IsA("GuiObject") and desc.Name == path[1] then
+                    object = findByPath(desc.Parent)
+                    if object then break end
+                end
+            end
+        end
+    end
+    if object and object:IsA("GuiObject") then
+        local left = tonumber(object.Position.X.Scale)
+        local width = tonumber(object.Size.X.Scale) or 0
+        if left then
+            local center = width > 0 and left + width * 0.5 or left
+            return math.clamp(center, 0.05, 0.95)
+        end
+    end
+    return 0.5
+end
+
+local function nextGaugeAt(serverNow)
+    local dictionary = getTasksDictionary()
+    local state = type(openTaskState) == "table" and openTaskState or {}
+    local start = tonumber(state.Start) or serverNow
+    local period = math.max(tonumber(state.Period)
+        or rowValue(dictionary, "PressureGauge", "Period", 1.2), 0.05)
+    local green = rowValue(dictionary, "PressureGauge", "Green", CFG.PressureGreen)
+    local grace = rowValue(dictionary, "PressureGauge", "Grace", CFG.PressureGrace)
+    local center = gaugeSweetCenter()
+    local lo = math.clamp(center - green / 2 - grace, 0.02, 0.98)
+    local hi = math.clamp(center + green / 2 + grace, 0.02, 0.98)
+    local cooldown = math.max(rowValue(dictionary, "PressureGauge", "HitCooldown", CFG.TasksGaugeDelay), CFG.TasksGaugeDelay)
+    local base = math.max(gaugeLastAt + cooldown, serverNow + 0.01)
+    local now = math.max(base, start)
+    local best = nil
+    for _, position in ipairs({ center, lo, hi }) do
+        for _, phase in ipairs({ position, 2 - position }) do
+            local cycle = math.floor((now - start) / period) - 2
+            for step = 0, 6 do
+                local candidate = start + period * (2 * (cycle + step) + phase)
+                if candidate >= base and (not best or candidate < best) then best = candidate end
+            end
+        end
+    end
+    return best or serverNow
+end
+
+local function sendQueuedTasks()
+    local remote = getTasksRemote()
+    local wires = getWiresRemote()
+    local round = getRoundRemote()
+    local runtime = taskRuntime()
+    local now = os.clock()
+    local function retryIfStalled()
+        if runtime.Mode == "tasks" then
+            if not openTaskModel or not openTaskModel.Parent or modelIsDone(openTaskModel) then
+                clearTaskQueue()
+                return
+            end
+        elseif runtime.Mode ~= "round" and runtime.Mode ~= "solo" then
+            clearTaskQueue()
+            return
+        elseif not runtime.WireState then
+            clearTaskQueue()
+            return
+        end
+        local signature = runtime.WireState and wireSignature(runtime.WireState)
+            or activeTaskSignature()
+        if runtime.EmptySignature ~= signature then
+            runtime.EmptySignature = signature
+            runtime.EmptyAt = os.clock()
+        end
+        reconcileTaskQueue()
+        if #taskQueue == 0 then
+            if os.clock() - (runtime.EmptyAt or os.clock()) >= 1.5 then
+                clearTaskQueue()
+            end
+        else
+            runtime.EmptySignature = nil
+            runtime.EmptyAt = nil
+            nextTaskSendAt = os.clock() + CFG.TasksWireDelay
+        end
+    end
+    if openTaskModel and (not openTaskModel.Parent or modelIsDone(openTaskModel)) then
+        clearTaskQueue()
+        return
+    end
+    if now < nextTaskSendAt then return end
+    local entry = taskQueue[taskQueueIndex]
+    if type(entry) ~= "table" then
+        retryIfStalled()
+        return
+    end
+    local payload = type(entry.Payload) == "table" and entry.Payload or entry
+    local targetName = entry.Target
+    local delay = tonumber(entry.Delay) or CFG.TasksWireDelay
+    local dynamic = entry.Dynamic
+    local target = remote
+    if targetName == "round" then target = round
+    elseif targetName == "solo" then target = wires end
+    if not target or type(payload) ~= "table" then
+        table.remove(taskQueue, taskQueueIndex)
+        return
+    end
+    local character = localPlayer.Character
+    local held = character and character:GetAttribute(CFG.HeldAttribute) == true
+        or localPlayer:GetAttribute(CFG.HeldAttribute) == true
+    if held then
+        abandonCurrentTask("held-send")
+        return
+    end
+    if dynamic == CFG.TaskGaugeDynamic and type(payload.Data) == "table" then
+        local serverNow = workspace:GetServerTimeNow()
+        local state = type(openTaskState) == "table" and openTaskState or {}
+        local need = tonumber(state.Need) or 0
+        local hits = tonumber(state.Hits) or 0
+        if need > 0 and hits >= need then
+            table.remove(taskQueue, taskQueueIndex)
+            return
+        end
+        local dictionary = getTasksDictionary()
+        local start = tonumber(state.Start) or serverNow
+        local period = math.max(tonumber(state.Period)
+            or rowValue(dictionary, "PressureGauge", "Period", 1.2), 0.05)
+        local green = rowValue(dictionary, "PressureGauge", "Green", CFG.PressureGreen)
+        local grace = rowValue(dictionary, "PressureGauge", "Grace", CFG.PressureGrace)
+        local center = gaugeSweetCenter()
+        local half = green / 2 + grace
+        local lo = math.clamp(center - half, 0.001, 0.999)
+        local hi = math.clamp(center + half, 0.001, 0.999)
+        local function gaugePos(at)
+            local v = ((at - start) / period) % 2
+            return v <= 1 and v or (2 - v)
+        end
+        local pos = gaugePos(serverNow)
+        local inWindow = pos >= lo and pos <= hi
+        if not inWindow then
+            local base = math.max(serverNow + 0.01, gaugeLastAt + math.max(
+                rowValue(dictionary, "PressureGauge", "HitCooldown", CFG.TasksGaugeDelay), CFG.TasksGaugeDelay))
+            local best = nil
+            for _, edge in ipairs({ lo, hi, center }) do
+                local e = math.clamp(edge, 0, 1)
+                for _, phase in ipairs({ e, 2 - e }) do
+                    local cycle = math.floor((base - start) / period) - 2
+                    for step = 0, 6 do
+                        local candidate = start + period * (2 * (cycle + step) + phase)
+                        if candidate >= base then
+                            local p = gaugePos(candidate)
+                            if p >= lo and p <= hi and (not best or candidate < best) then
+                                best = candidate
+                            end
+                        end
+                    end
+                end
+            end
+            local wait = (best or (serverNow + 0.05)) - serverNow
+            nextTaskSendAt = os.clock() + math.clamp(wait, 0.02, 2)
+            return
+        end
+        payload.Data[CFG.TaskGaugeKey] = serverNow
+        gaugeLastAt = serverNow
+        delay = math.max(delay, rowValue(dictionary, "PressureGauge", "HitCooldown", CFG.TasksGaugeDelay))
+        runtime.WaitForState = true
+        runtime.WaitStateSince = os.clock()
+    end
+    local targetRef = target
+    local payloadRef = payload
+    table.remove(taskQueue, taskQueueIndex)
+    pcall(function() targetRef:FireServer(payloadRef) end)
+    nextTaskSendAt = os.clock() + delay
+    if taskQueueIndex > #taskQueue then retryIfStalled() end
+end
+
+local function driveInstantTasks(delta)
+    if not S.instantTasks then
+        clearTaskQueue()
+        return
+    end
+    bindTaskEvents()
+    taskClock += delta or 0
+
+    local now = os.clock()
+    local runtime = taskRuntime()
+    local character = localPlayer.Character
+    local held = character and character:GetAttribute(CFG.HeldAttribute) == true
+        or localPlayer:GetAttribute(CFG.HeldAttribute) == true
+    if held then
+        if openTaskModel or runtime.Mode ~= nil or #taskQueue > 0 then
+            abandonCurrentTask("held")
+        end
+        return
+    end
+    if runtime.WaitForState then
+        runtime.WaitStateSince = runtime.WaitStateSince or now
+        if now - runtime.WaitStateSince >= CFG.TasksStateWaitTimeout then
+            runtime.WaitForState = false
+            runtime.WaitStateSince = nil
+            if openTaskModel then
+                abandonCurrentTask("state-timeout")
+            else
+                clearTaskQueue(false)
+            end
+        end
+    else
+        runtime.WaitStateSince = nil
+    end
+    local pending = runtime.PendingRoundWires
+    if type(pending) == "table" then
+        local current = localPlayer:GetAttribute("TaskStation")
+        if pending.Station == nil or pending.Station == current then
+            runtime.PendingRoundWires = nil
+            buildWiresQueue(pending, "round")
+        elseif now - (runtime.PendingAt or now) > 5 then
+            runtime.PendingRoundWires = nil
+        end
+    end
+
+    if now - promptCacheClock >= CFG.TasksPromptRefresh then
+        promptCacheClock = now
+        refreshTaskPrompts()
+    end
+
+    local runtimeTasks = taskRuntime()
+    if runtimeTasks.WaitForState then
+    elseif #taskQueue > 0 and taskClock >= CFG.TasksInterval then
+        taskClock = 0
+        sendQueuedTasks()
+    end
+    RT.driveValveTask()
+    RT.driveCrankTask()
+
+    if openTaskModel or runtime.Mode ~= nil then
+        local keepPos = RT.currentTaskPosition
+        if typeof(keepPos) ~= "Vector3" and openTaskModel and openTaskModel.Parent then
+            local prompt = nil
+            for _, obj in ipairs(openTaskModel:GetDescendants()) do
+                if obj:IsA("ProximityPrompt") then prompt = obj; break end
+            end
+            local parent = prompt and prompt.Parent
+            if parent and parent:IsA("BasePart") then
+                keepPos = parent.Position
+            elseif parent and parent:IsA("Attachment") then
+                keepPos = parent.WorldPosition
+            else
+                local ok, pivot = pcall(function() return openTaskModel:GetPivot().Position end)
+                if ok then keepPos = pivot end
+            end
+            RT.currentTaskPosition = keepPos
+        end
+        if typeof(keepPos) == "Vector3" then
+            teleportToTask(keepPos)
+        end
+        return
+    end
+
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    local bestPrompt = nil
+    local bestModel = nil
+    local bestPosition = nil
+    local bestDistance = math.huge
+    for _, prompt in ipairs(promptCache) do
+        if prompt.Parent and prompt.Enabled then
+            local model = prompt:FindFirstAncestorOfClass("Model")
+            if model and not modelIsDone(model) then
+                local abandoned = runtime.AbandonedModel == model
+                    and (now - (runtime.AbandonedAt or 0)) < CFG.TasksRequeueDelay
+                if not abandoned then
+                    local distance = math.huge
+                    local parent = prompt.Parent
+                    local position = nil
+                    if parent and parent:IsA("BasePart") then
+                        position = parent.Position
+                    elseif parent and parent:IsA("Attachment") then
+                        position = parent.WorldPosition
+                    end
+                    if root and position then distance = (position - root.Position).Magnitude end
+                    if distance < bestDistance then
+                        bestDistance = distance
+                        bestPrompt = prompt
+                        bestModel = model
+                        bestPosition = position
+                    end
+                end
+            end
+        end
+    end
+
+    if bestPrompt and now - (promptLast[bestPrompt] or 0) >= CFG.TasksPromptCooldown then
+        promptLast[bestPrompt] = now
+        taskPromptPending[bestModel] = now
+        if bestPosition then
+            RT.currentTaskPosition = bestPosition
+            teleportToTask(bestPosition)
+        end
+        if bestPrompt and bestPrompt.Parent and bestPrompt.Enabled then
+            pcall(function() fireproximityprompt(bestPrompt) end)
+        end
+    end
+end
+
+RT.fleeDoorActive = false
+RT.fleeDoorClock = 0
+RT.fleeExitTeleported = setmetatable({}, { __mode = "k" })
+
+local function getRoundFolder()
+    local remote = getRoundRemote()
+    return remote and remote.Parent or nil
+end
+
+local function getRoundMode()
+    local round = getRoundFolder()
+    return round and round:GetAttribute("Mode") or nil
+end
+RT.getRoundMode = getRoundMode
+
+local function isFleeMode()
+    if getRoundMode() == "Flee" then return true end
+    local round = getRoundFolder()
+    return round ~= nil and (round:GetAttribute(CFG.FleeAllDoneAttribute) == true or round:GetAttribute(CFG.FleeDoorOpenedAttribute) == true)
+end
+RT.isFleeMode = isFleeMode
+
+local function isRoundActive()
+    local round = getRoundFolder()
+    if not round then return false end
+    local phase = round:GetAttribute("Phase")
+    if phase ~= nil then return phase == "Round" or phase == "Flee" or phase == "Escape" end
+    local status = localPlayer:GetAttribute(CFG.StatusAttribute)
+    return status == CFG.StatusAlive or status == CFG.StatusMonster
+end
+RT.isRoundActive = isRoundActive
+
+RT.driveFleeDoor = function(delta)
+    local round = getRoundFolder()
+    local alive = localPlayer:GetAttribute(CFG.StatusAttribute) == CFG.StatusAlive
+    if not (S.autoFleeDoor and round and alive and round:GetAttribute(CFG.FleeAllDoneAttribute) == true) then
+        table.clear(RT.fleeExitTeleported)
+        if RT.fleeDoorActive then
+            local r = getTasksRemote()
+            if r then pcall(function() r:FireServer({ [CFG.TasksKindKey] = CFG.TasksCrankKind, On = false }) end) end
+        end
+        RT.fleeDoorActive = false
+        RT.fleeDoorClock = 0
+        return
+    end
+    local root = localPlayer.Character and localPlayer.Character:FindFirstChild(CFG.RootPartName)
+    if not root then return end
+
+    local cranks, seen = {}, {}
+    for _, obj in ipairs(CollectionService:GetTagged(CFG.EscapeCrankTag)) do
+        if obj:IsA("Model") and not seen[obj] and obj:FindFirstChild(CFG.CrankPivotName, true) then seen[obj] = true table.insert(cranks, obj) end
+    end
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj.Name == CFG.DoorCrankName and not seen[obj] and obj:FindFirstChild(CFG.CrankPivotName, true) then seen[obj] = true table.insert(cranks, obj) end
+    end
+
+    local function posOf(o)
+        if not o then return nil end
+        if o:IsA("BasePart") then return o.Position end
+        if o:IsA("Model") then local ok, cf = pcall(o.GetPivot, o) if ok and cf then return cf.Position end end
+        return nil
+    end
+    local function fireCrank(on)
+        local r = getTasksRemote()
+        if r then pcall(function() r:FireServer({ [CFG.TasksKindKey] = CFG.TasksCrankKind, On = on }) end) end
+    end
+    local function behindExit(crank)
+        local origin, best, bestD = root.Position, nil, math.huge
+        local function consider(o)
+            if o.Name ~= CFG.ExitVoidName then return end
+            local p = posOf(o)
+            if not p then return end
+            local d = (p - origin).Magnitude
+            if d < bestD then bestD, best = d, o end
+        end
+        if crank then
+            local node = crank
+            while node and node ~= workspace do for _, o in ipairs(node:GetDescendants()) do consider(o) end node = node.Parent end
+        end
+        local exits = workspace:FindFirstChild(CFG.ExitsFolderName)
+        if exits then for _, o in ipairs(exits:GetDescendants()) do consider(o) end end
+        if not best then for _, o in ipairs(workspace:GetDescendants()) do consider(o) end end
+        local vp = posOf(best)
+        if not vp then return false end
+        local dir = Vector3.new(0, 0, -1)
+        if crank then
+            local pv = crank:FindFirstChild(CFG.CrankPivotName, true)
+            if pv and pv:IsA("BasePart") then dir = pv.CFrame.LookVector
+            elseif crank:IsA("Model") then local ok, cf = pcall(crank.GetPivot, crank) if ok and cf then dir = cf.LookVector end end
+        end
+        dir = Vector3.new(dir.X, 0, dir.Z)
+        if dir.Magnitude < 0.001 then dir = Vector3.new((vp - root.Position).X, 0, (vp - root.Position).Z) end
+        if dir.Magnitude < 0.001 then dir = Vector3.new(0, 0, -1) end
+        dir = dir.Unit
+        pcall(function()
+            root.CFrame = CFrame.new(vp + dir * CFG.FleeExitBehind + Vector3.new(0, CFG.FleeExitLift, 0))
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+        return true
+    end
+
+    if round:GetAttribute(CFG.FleeDoorOpenedAttribute) == true then
+        if RT.fleeDoorActive then fireCrank(false) end
+        RT.fleeDoorActive = false
+        RT.fleeDoorClock = 0
+        if #cranks == 0 then behindExit(nil) return end
+        for i = 1, #cranks do
+            local c = cranks[i]
+            if not RT.fleeExitTeleported[c] then RT.fleeExitTeleported[c] = behindExit(c) return end
+        end
+        return
+    end
+
+    if #cranks == 0 then for _ = 1, CFG.FleeDoorBurst do fireCrank(true) end return end
+    RT.fleeDoorClock = (RT.fleeDoorClock or 0) + (delta or 0)
+    if RT.fleeDoorClock < CFG.FleeDoorFireInterval then return end
+    RT.fleeDoorClock = 0
+    RT.fleeDoorActive = true
+    for i = 1, #cranks do
+        local pivot = cranks[i]:FindFirstChild(CFG.CrankPivotName, true) or cranks[i]
+        local p = posOf(pivot)
+        if p then
+            pcall(function()
+                root.CFrame = CFrame.new(p + Vector3.new(0, 1.5, 0))
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end)
+        end
+        for _ = 1, CFG.FleeDoorBurst do fireCrank(true) end
+    end
+end
+
+local driveFleeDoor = RT.driveFleeDoor
+
+RT.faceYawHookedFns = {}
+RT.faceYawOriginals = {}
+RT.faceYawScanClock = CFG.FaceYawScanInterval
+
+local function restoreFaceYawBlock()
+    if not next(RT.faceYawOriginals) then return end
+    for _, original in ipairs(RT.faceYawOriginals) do
+        pcall(restorefunction, original)
+    end
+    table.clear(RT.faceYawOriginals)
+    table.clear(RT.faceYawHookedFns)
+end
+
+local function installFaceYawBlock(delta)
+    RT.faceYawScanClock += delta or 0
+    if RT.faceYawScanClock < CFG.FaceYawScanInterval then return end
+    RT.faceYawScanClock = 0
+
+    local remote = getKillRemote()
+    if not remote then return end
+    local ok, found = pcall(getconnections, remote.OnClientEvent)
+    if not ok or type(found) ~= "table" then return end
+
+    for _, connection in ipairs(found) do
+        local fn = connection.Function
+        if type(fn) == "function" and not RT.faceYawHookedFns[fn] then
+            local info = debug.getinfo(fn)
+            if info and info.short_src
+                and string.find(info.short_src, "CharacterKillClass", 1, true)
+                and info.linedefined == CFG.FaceYawLine then
+                local original
+                original = hookfunction(fn, function(payload)
+                    if type(payload) == "table"
+                        and payload[CFG.TasksKindKey] == CFG.FaceYawKind
+                        and S.unlockCamera then
+                        return
+                    end
+                    return original(payload)
+                end)
+                table.insert(RT.faceYawOriginals, original)
+                RT.faceYawHookedFns[fn] = true
+            end
+        end
+    end
+end
+
+RT.cameraWasActive = false
+RT.cameraOriginals = nil
+
+local function restoreCameraUnlock()
+    if not RT.cameraWasActive then return end
+    RT.cameraWasActive = false
+    if type(RT.cameraOriginals) ~= "table" then
+        RT.cameraOriginals = nil
+        return
+    end
+    pcall(function() localPlayer.CameraMode = RT.cameraOriginals.mode end)
+    pcall(function() localPlayer.CameraMinZoomDistance = RT.cameraOriginals.min end)
+    pcall(function() localPlayer.CameraMaxZoomDistance = RT.cameraOriginals.max end)
+    local camera = workspace.CurrentCamera
+    if camera and RT.cameraOriginals.kind then
+        pcall(function() camera.CameraType = RT.cameraOriginals.kind end)
+    end
+    RT.cameraOriginals = nil
+end
+
+RT.driveUnlockCamera = function(delta)
+    if not S.unlockCamera then
+        restoreCameraUnlock()
+        restoreFaceYawBlock()
+        return
+    end
+    installFaceYawBlock(delta)
+
+    if not RT.cameraWasActive then
+        local camera = workspace.CurrentCamera
+        RT.cameraOriginals = {
+            mode = localPlayer.CameraMode,
+            min = localPlayer.CameraMinZoomDistance,
+            max = localPlayer.CameraMaxZoomDistance,
+            kind = camera and camera.CameraType or nil,
+        }
+        RT.cameraWasActive = true
+    end
+
+    if localPlayer.CameraMode ~= Enum.CameraMode.Classic then
+        pcall(function() localPlayer.CameraMode = Enum.CameraMode.Classic end)
+    end
+    if localPlayer.CameraMinZoomDistance > CFG.CameraMinZoom then
+        pcall(function() localPlayer.CameraMinZoomDistance = CFG.CameraMinZoom end)
+    end
+    if localPlayer.CameraMaxZoomDistance < CFG.CameraMaxZoom then
+        pcall(function() localPlayer.CameraMaxZoomDistance = CFG.CameraMaxZoom end)
+    end
+    local camera = workspace.CurrentCamera
+    if camera and camera.CameraType ~= Enum.CameraType.Custom then
+        pcall(function() camera.CameraType = Enum.CameraType.Custom end)
+    end
+end
+
+STATE.onCleanup(function()
+    disconnectStateWatchers()
+    restoreMonsterSpeed()
+    restoreSuppressedHighlights()
+    table.clear(suppressedHighlights)
+    table.clear(suppressedHighlightConnections)
+    table.clear(watchedHighlightRoots)
+    for player in pairs(highlights) do removeHighlight(player) end
+    table.clear(highlights)
+    RT.clearEspDrawObjects()
+    RT.clearHitboxDrawObjects()
+    table.clear(ownHighlightObjects)
+    table.clear(ownHighlightWatchers)
+    table.clear(ownAdornmentObjects)
+    table.clear(ownAdornmentWatchers)
+    for _, connection in ipairs(connections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(connections)
+    sweepLegacyParts()
+    sweepHighlights()
+    table.clear(coinSpots)
+    clearTaskQueue()
+    stopFleeDoor()
+    restoreAutoWinState()
+    restoreCameraUnlock()
+    restoreFaceYawBlock()
+    restoreOverrides()
+    restoreAttributes()
+    restoreUpvalues()
+    for _, original in ipairs(movementHookOriginals) do
+        pcall(restorefunction, original)
+    end
+    table.clear(movementHookOriginals)
+    table.clear(hookedSteps)
+    movementStep = nil
+    removeTab(window, CFG.TabName)
+    removeTab(window, CFG.MainTabName)
+end)
+
+sweepLegacyParts()
+sweepHighlights()
+watchHighlightRoots()
+
+RT.driveAutoToken = function(delta)
+    if not S.autoToken then return end
+    RT.tokenClock = (RT.tokenClock or 0) + (delta or 0)
+    if RT.tokenClock < CFG.TokenInterval then return end
+    RT.tokenClock = 0
+    if localPlayer:GetAttribute(CFG.TokenBadgeAttribute) == true then return end
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    if not root then return end
+    local now = os.clock()
+    if type(RT.tokenLast) ~= "table" then RT.tokenLast = {} end
+    for _, part in ipairs(CollectionService:GetTagged(CFG.TokenTag)) do
+        if part:IsA("BasePart") and part.Parent and part.Transparency < 1 then
+            local find = part:GetAttribute("Find")
+            local badge = part:GetAttribute("Badge")
+            if find == CFG.TokenFind or badge == CFG.TokenFind then
+                local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+                if prompt and prompt.Enabled then
+                    local distance = (root.Position - part.Position).Magnitude
+                    if now - (RT.tokenLast[part] or 0) >= CFG.TokenRetry then
+                        RT.tokenLast[part] = now
+                        if distance > math.min(CFG.TokenReach, prompt.MaxActivationDistance) then
+                            if now - (RT.tokenTeleportAt or 0) >= CFG.TokenRetry then
+                                RT.tokenTeleportAt = now
+                                pcall(function()
+                                    root.CFrame = CFrame.new(part.Position + Vector3.new(0, 2, 0))
+                                end)
+                            end
+                        else
+                            pcall(function() fireproximityprompt(prompt) end)
+                        end
+                    end
+                    return
+                end
+            end
+        end
+    end
+end
+
+RT.autoWinClock = 0
+RT.autoWinHeight = nil
+RT.autoWinTopY = nil
+RT.autoWinScanAt = 0
+RT.autoWinActive = false
+
+findNearestAliveMonkey = function(position)
+    local best = nil
+    local bestDistance = math.huge
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= localPlayer then
+            local status = player:GetAttribute(CFG.StatusAttribute)
+            if status == CFG.StatusAlive or status == "Escaped" then
+                local character = player.Character
+                local root = character and character:FindFirstChild(CFG.RootPartName)
+                if root then
+                    local dist = (root.Position - position).Magnitude
+                    if dist < bestDistance then
+                        bestDistance = dist
+                        best = root
+                    end
+                end
+            end
+        end
+    end
+    return best, bestDistance
+end
+
+local function computeAutoWinHeight()
+    local char = localPlayer.Character
+    local root = char and char:FindFirstChild(CFG.RootPartName)
+    local hrpY = root and root.Position.Y or 0
+    local now = os.clock()
+    if RT.autoWinHeight and RT.autoWinTopY and now - (RT.autoWinScanAt or 0) < 5 then
+        if RT.autoWinTopY >= hrpY - 20 then
+            return RT.autoWinHeight
+        end
+    end
+    RT.autoWinScanAt = now
+    local topY = -math.huge
+    for _, object in ipairs(workspace:GetDescendants()) do
+        if object:IsA("BasePart") and object.Parent and not object:IsDescendantOf(char) then
+            local model = object:FindFirstAncestorOfClass("Model")
+            local player = model and Players:GetPlayerFromCharacter(model)
+            if not player and object.Transparency < 1 then
+                local ok, pos = pcall(function() return object.Position.Y + object.Size.Y * 0.5 end)
+                if ok and pos and pos > topY then topY = pos end
+            end
+        end
+    end
+    if topY == -math.huge or topY < hrpY - 20 then
+        topY = hrpY
+    end
+    RT.autoWinTopY = topY
+    RT.autoWinHeight = topY + CFG.AutoWinHoldHeight
+    return RT.autoWinHeight
+end
+
+local function restoreAutoWinState()
+    if not RT.autoWinActive then return end
+    RT.autoWinActive = false
+    local char = localPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild(CFG.RootPartName)
+    if hum then
+        pcall(function() hum.PlatformStand = false end)
+    end
+    if root then
+        pcall(function()
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+    end
+    local cam = workspace.CurrentCamera
+    if cam and hum then
+        pcall(function()
+            if cam.CameraSubject ~= hum then cam.CameraSubject = hum end
+        end)
+    end
+end
+
+RT.driveAutoWinRound = function(delta)
+    local okActive, active = pcall(RT.isRoundActive)
+    local okFlee, flee = pcall(RT.isFleeMode)
+    local shouldRun = S.autoWinRound and okActive and active and not (okFlee and flee)
+    if not shouldRun then
+        restoreAutoWinState()
+        return
+    end
+
+    local status = localPlayer:GetAttribute(CFG.StatusAttribute)
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not root or not humanoid then return end
+
+    RT.autoWinClock += delta or 0
+    if RT.autoWinClock < CFG.AutoWinMonsterFlyInterval then return end
+    local stepDelta = RT.autoWinClock
+    RT.autoWinClock = 0
+
+    if status == CFG.StatusMonster then
+        RT.autoWinActive = true
+        local targetRoot = findNearestAliveMonkey(root.Position)
+        if targetRoot then
+            local offset = targetRoot.Position - root.Position
+            local dist = offset.Magnitude
+            if dist > 2 then
+                local dir = offset.Unit
+                local move = math.min(dist - 2, CFG.AutoWinMonsterFlySpeed * stepDelta)
+                pcall(function()
+                    root.CFrame = CFrame.new(root.Position + dir * move, root.Position + dir * move + dir)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                    humanoid.PlatformStand = true
+                end)
+            end
+        end
+        return
+    end
+
+    if status ~= CFG.StatusAlive then
+        restoreAutoWinState()
+        return
+    end
+
+    RT.autoWinActive = true
+    local holdY = computeAutoWinHeight()
+    local targetPos = Vector3.new(root.Position.X, holdY, root.Position.Z)
+    pcall(function()
+        humanoid.PlatformStand = true
+        root.CFrame = CFrame.new(targetPos)
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+        local cam = workspace.CurrentCamera
+        if cam and cam.CameraSubject ~= humanoid then
+            cam.CameraSubject = humanoid
+        end
+    end)
+end
+
+if type(RT.pistolLast) ~= "table" then RT.pistolLast = {} end
+STATE.connect(CollectionService:GetInstanceAddedSignal(CFG.AutoPistolTag), function(model)
+    if model:IsA("Model") then
+        RT.pistolLast[model] = nil
+    end
+end)
+
+RT.driveAutoPistol = function(delta)
+    if not S.autoPistol then return end
+    RT.pistolClock = (RT.pistolClock or 0) + (delta or 0)
+    if RT.pistolClock < CFG.AutoPistolInterval then return end
+    RT.pistolClock = 0
+
+    if localPlayer:GetAttribute(CFG.AutoPistolAttribute) ~= nil then return end
+    local status = localPlayer:GetAttribute(CFG.StatusAttribute)
+    if not CFG.AutoPistolStatuses[status] then return end
+
+    local character = localPlayer.Character
+    local root = character and character:FindFirstChild(CFG.RootPartName)
+    if not root then return end
+
+    local now = os.clock()
+    local bestModel = nil
+    local bestPrompt = nil
+    local bestDistance = math.huge
+    for _, model in ipairs(CollectionService:GetTagged(CFG.AutoPistolTag)) do
+        if model:IsA("Model") and model.Parent
+            and now - (RT.pistolLast[model] or 0) >= CFG.AutoPistolRetry then
+            local okPosition, position = pcall(function() return model:GetPivot().Position end)
+            if okPosition then
+                local distance = (root.Position - position).Magnitude
+                if distance < bestDistance then
+                    local part = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+                    local prompt = part and part:FindFirstChildOfClass("ProximityPrompt")
+                        or model:FindFirstChildOfClass("ProximityPrompt", true)
+                    if prompt and prompt.Enabled then
+                        local label = tostring(model.Name) .. " " .. tostring(prompt.ObjectText)
+                        if string.find(label, CFG.AutoPistolName, 1, true)
+                            or string.find(label, CFG.AutoPistolAltName, 1, true) then
+                            bestModel = model
+                            bestPrompt = prompt
+                            bestDistance = distance
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if bestPrompt then
+        RT.pistolLast[bestModel] = now
+        pcall(function() fireproximityprompt(bestPrompt) end)
+    end
+end
+
+STATE.connect(RunService.RenderStepped, draw)
+STATE.connect(RunService.RenderStepped, function(delta)
+    driveClientState()
+    driveInstantEscape()
+    if RT.driveUnlockCamera then RT.driveUnlockCamera(delta) end
+end)
+STATE.connect(RunService.Stepped, function()
+    driveClientState()
+end)
+STATE.connect(RunService.Heartbeat, function(delta)
+    driveClientState()
+    driveMovement()
+    driveAutoBite(delta)
+    driveGrabAura(delta)
+    if driveAutoKillAll then driveAutoKillAll(delta) end
+    driveAutoCoin(delta)
+    driveInstantTasks(delta)
+    driveFleeDoor(delta)
+    if RT.driveAutoToken then RT.driveAutoToken(delta) end
+    if RT.driveAutoPistol then RT.driveAutoPistol(delta) end
+    if RT.driveAutoWinRound then RT.driveAutoWinRound(delta) end
+end)
+draw()
+end
+
