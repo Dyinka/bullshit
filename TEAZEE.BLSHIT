@@ -1,6 +1,4 @@
 local CFG = {
-    TeazyFile = "TeazyGui.lua",
-    TeazyGlobal = "__teazy_lib",
     StateGlobal = "__monkey_esp_state",
     WindowTitle = "TEAZEE",
     TabName = "Monkey",
@@ -16,15 +14,15 @@ local CFG = {
     ToggleGhost = "Show ghosts",
     ToggleEscape = "Instant escape",
     ToggleClimb = "Infinite climb",
-    ToggleStamina = "Inf stamina",
+    ToggleStamina = "Infinite stamina",
     ToggleAutoCoin = "Auto farm coins",
     ToggleGrabAura = "Grab aura",
     ToggleAutoGrab = "Auto grab",
     ToggleAutoBite = "Auto bite",
     ToggleNoStun = "No stun",
     ToggleMonsterSpeed = "Speed boost",
-    ToggleLibless = "Monkey libless bypass",
-    ToggleAutoToken = "Auto monkey token",
+    ToggleLibless = "Libless bypass",
+    ToggleAutoToken = "Auto token",
 
     HighlightFillTransparency = 0.55,
     HighlightOutlineTransparency = 0,
@@ -74,82 +72,83 @@ local CFG = {
         StunSlow = 1,
         ZoneSpeed = 1,
         SpeedShare = 1,
-        AIBusy = false,
+        SlowedUntil = 0,
+        BlindUntil = 0,
+        Blind = false,
+        SlowUntil = 0,
+        Slow = 1,
+        RootedUntil = 0,
+        Rooted = false,
+        Charge = 0,
+        AttackReadyAt = 0,
     },
-    LiblessAttributes = {
-        ArmL = true,
-        ArmR = true,
-        Head = true,
-        Arms = 2,
-        StunSlow = 1,
-        ZoneSpeed = 1,
-        SpeedShare = 1,
-    },
-
-    MonsterColor = Color3.fromRGB(255, 115, 115),
-    MonkeyColor = Color3.fromRGB(165, 255, 195),
-    GhostColor = Color3.fromRGB(200, 200, 255),
-    DeadColor = Color3.fromRGB(210, 210, 210),
-
+    DummyTag = "GillaDummy",
     RemotesName = "Remotes",
     KillRemoteName = "Kill",
-    KillDictName = "KillDictionary",
-    HeldEventKind = "Held",
-    FreeEventKind = "Free",
-    MashEventKind = "Mash",
     StruggleKind = "Struggle",
-    EscapeNeedOneArm = 18,
-    EscapeNeedTwoArms = 12,
-    EscapeTapOneArm = 0.035,
-    EscapeTapTwoArms = 0.05,
+    HeldEventKind = "Held",
+    MashEventKind = "Mash",
+    FreeEventKind = "Free",
+    KillDictName = "KillDictionary",
+    GripPadding = 0.05,
+    GripMin = 0.1,
     EscapeBurstCap = 512,
     EscapeBurstExtra = 512,
     EscapeTopUpCap = 20000,
     EscapeTopUpInterval = 0,
     EscapeBurstPerTick = 64,
-    EscapeRhythmGap = 0.2,
-    EscapeRhythmSpread = 0.01,
 
-    MonsterSpeedBoost = 1.25,
-    MonsterSpeedCap = 120,
+    MovementSpeedMult = 8,
+    StaminaCurrent = 100,
+    StaminaMax = 100,
+    ArmStates = { L = "Up", R = "Up" },
+    ClimbHold = 10,
+    ClimbStates = { Climb = true, WallRun = true, Ledge = true },
+    PowerRace = "Monkey",
+    JumpExtra = 2.5,
+    JumpUses = 8,
+    JumpReset = 0.16,
+    JumpHoldMax = 0.8,
+    JumpGrace = 0.35,
+    JumpGroundExtra = 2.5,
+    JumpChainWindow = 0.9,
+    JumpChainExtra = 3,
+    JumpChainBaseY = 40,
+    LiblessJumpExtra = 2.5,
+    LiblessJumpUses = 8,
+    LiblessJumpHoldMax = 0.8,
+    LiblessJumpGroundExtra = 1.2,
+    LiblessJumpChainWindow = 0.35,
+    LiblessJumpChainExtra = 2.2,
+    LiblessJumpBaseY = 45,
+    FacePitchKeys = { "FacePitch", "LookPitch" },
+    FaceYawBlock = { FaceYaw = 0, LookYaw = 0 },
 
-    MonsterPowerRemoteName = "MonsterPower",
-    GillaHoldName = "GillaHold",
+    ReplicatedDictFolder = "ReplicatedDictionaries",
+    CharacterDictName = "CharacterDictionary",
+    MovementDictName = "MovementDictionary",
+    CollectibleRemoteName = "Collectible",
+    CollectibleKind = "Collect",
+    CoinTag = "EvilMonkeyCoin",
+    CoinReach = 12,
+    CoinTeleportLift = 0.5,
+    AutoCoinInterval = 0.08,
+    CoinSpotRetry = 0.5,
 
-    StaminaAttribute = "Stamina",
-    StaminaAttributeMax = 1,
-    StaminaUpvalueIndex = 9,
-    StaminaPool = 1000000,
-    MovementClassTag = "MovementClass",
-    MovementStepLine = 560,
-    MovementDictUpvalueIndex = 5,
-    ClimbStateUpvalueIndex = 24,
-    ClimbSecondsUpvalueIndex = 25,
-    WallClimbKey = "WallClimb",
-    WallClimbGripKey = "Grip",
-    ClimbSecondsKey = "ClimbSeconds",
-    WantUntilKey = "WantUntil",
-    ClimbPool = 1000000,
-    BaseClimbSeconds = 1.6,
-    BaseWallClimbGrip = 3,
-
-    CoinFolderName = "MapCoins",
-    CoinIdAttribute = "CoinId",
-    TakenByAttribute = "TakenBy",
-    CoinReach = 6.5,
-    CoinVertical = 1000,
-    CoinTeleportLift = 0,
-    CoinSearchInterval = 0.05,
-    LegacyPartNames = { "MonkeyCoinProxy", "MonkeyRealRoot", "MonkeyWallAnchor" },
-
+    AutoBiteInterval = 0.1,
+    AutoBiteEatMinInterval = 0.45,
+    AutoBiteCooldownAttribute = "AttackReadyAt",
+    AttackKind = "Attack",
+    BiteKind = "Bite",
     GrabKind = "Grab",
     GrabPressKey = "Press",
-    EatKind = "Bite",
+    EatKind = "Eat",
+    EatNextAttribute = "EatNext",
+    EatNextValue = "Any",
     TearKind = "Tear",
 
     LookRemoteName = "Character",
     LookKind = "Look",
-    CharacterDictName = "CharacterDictionary",
     LookMaxPitch = 60,
     LookMaxYaw = 80,
     LookPitchKey = "Pitch",
@@ -230,76 +229,1351 @@ local CFG = {
     AutoPistolTag = "GillaWeaponPickup",
     AutoPistolName = "Glock",
     AutoPistolAltName = "Pistol",
-    AutoPistolAttribute = "Weapon",
-    AutoPistolStatuses = { Alive = true, Lobby = true },
-    AutoPistolInterval = 0,
+    AutoPistolPromptName = "ProximityPrompt",
+    AutoPistolAttribute = "GillaWeapon",
+    AutoPistolInterval = 0.5,
     AutoPistolRetry = 0.5,
+    AutoPistolStatuses = { Alive = true, Escaped = true },
 
-    FleeAllDoneAttribute = "FleeTasksAllDone",
-    FleeDoorOpenedAttribute = "FleeDoorOpened",
-    EscapeCrankTag = "EscapeCrank",
+    DoorCrankTag = "GillaCrank",
     DoorCrankName = "DoorCrank",
-    CrankPivotName = "CrankPivot",
-    FleeDoorReach = 9,
-    FleeDoorBurst = 2,
-    FleeDoorFireInterval = 0.1,
-    FleeDoorSeconds = 12,
-    FleeCheckInterval = 0.2,
-    FleeLookDistance = 120,
-    ExitsFolderName = "Exits",
+    EscapeCrankTag = "EscapeCrank",
+    CrankPivotName = "Pivot",
     ExitVoidName = "ExitVoid",
-    FleeExitBehind = 7,
+    ExitsFolderName = "Exits",
+    FleeExitBehind = 10,
     FleeExitLift = 2,
+    FleeAllDoneAttribute = "FleeAllDone",
+    FleeDoorOpenedAttribute = "FleeDoorOpened",
 
-    ToggleUnlockCamera = "Unlock Camera",
-    CameraMinZoom = 0,
-    CameraMaxZoom = 14,
-    AttackKind = "Attack",
-    FastAttackInterval = 0,
-    FastTearInterval = 0,
-    FastBiteInterval = 0,
-    GrabAttackDictName = "GrabAttackDictionary",
+    UnlockCamera = "Unlock camera",
+    CameraMin = 0.5,
+    CameraMax = 120,
     AttackReadyFallback = "AttackReadyAt",
-    HoldingEventKind = "Holding",
-    HoldingVictim = "Victim",
-    HoldingPiece = "Piece",
-    AutoBiteMinInterval = 0,
-    AutoBiteFallbackInterval = 0.12,
-    AutoBiteTearMinInterval = 2,
-    AutoBiteEatMinInterval = 0.4,
-    AutoBiteBurstInterval = 0,
-    DummyTag = "GillaDummy",
-    AttackReadyAttributeKey = "AttackReadyAt",
-    EatNextAttribute = "EatNext",
-    EatNextValue = "Eat",
+    AutoBiteBurstInterval = 0.15,
+    AutoBiteMinInterval = 0.1,
+    AutoBiteTearMinInterval = 0.35,
+    CameraMaxZoom = 120,
+    CameraMinZoom = 0.5,
+    ClimbPool = "Climb",
+    ClimbSecondsKey = "ClimbSeconds",
+    ClimbSecondsUpvalueIndex = 0,
+    ClimbStateUpvalueIndex = 0,
+    CoinFolderName = "MapCoins",
+    CoinSearchInterval = 1.0,
+    CoinVertical = 7,
+    DeadColor = Color3.fromRGB(120,120,120),
+    EscapeNeedOneArm = 12,
+    EscapeNeedTwoArms = 18,
+    EscapeRhythmGap = 0.2,
+    EscapeRhythmSpread = 0.01,
+    EscapeTapOneArm = 0.12,
+    EscapeTapTwoArms = 0.1,
     FaceYawKind = "FaceYaw",
-    FaceYawLine = 1309,
+    FaceYawLine = 0,
     FaceYawScanInterval = 1,
+    FastAttackInterval = 0.08,
+    FastBiteInterval = 0.08,
+    FastTearInterval = 0.08,
+    FleeDoorBurst = 5,
+    FleeDoorFireInterval = 0.05,
+    GhostColor = Color3.fromRGB(200,200,255),
+    GillaHoldName = "GillaHold",
+    GrabAttackDictName = "GrabAttackDictionary",
+    HoldingEventKind = "Holding",
+    HoldingPiece = "Piece",
+    HoldingVictim = "Victim",
+    LegacyPartNames = {"MonkeyESPBox_", "MonkeyESP_"},
+    LiblessAttributes = {},
+    MonkeyColor = Color3.fromRGB(255, 220, 80),
+    MonsterColor = Color3.fromRGB(255, 115, 115),
+    MonsterPowerRemoteName = "MonsterPower",
+    MonsterSpeedBoost = 1.25,
+    MonsterSpeedCap = 120,
+    MovementClassTag = "Movement",
+    MovementDictUpvalueIndex = 0,
+    MovementStepLine = 0,
+    StaminaAttribute = "Stamina",
+    StaminaAttributeMax = "MaxStamina",
+    StaminaPool = "Stamina",
+    StaminaUpvalueIndex = 0,
+    TakenByAttribute = "TakenBy",
+    ToggleUnlockCamera = "Unlock camera",
+    WallClimbGripKey = "Grip",
+    WallClimbKey = "WallClimb",
+    WantUntilKey = "WantUntil",
+
 }
 
-local Players = game:GetService("Players")
-local CollectionService = game:GetService("CollectionService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local localPlayer = Players.LocalPlayer
-local genv = getgenv()
-local RT = genv.__monkey_esp_runtime
-if type(RT) ~= "table" then
-    RT = {}
-    genv.__monkey_esp_runtime = RT
-end
--- Чистим поля от предыдущих версий: Hitbox Expander полностью удалён.
-RT.applyHitboxExpander = nil
-RT.hitboxExpander = nil
-RT.peerMotion = nil
-RT.peerSpeedMax = nil
-RT.monsterSpeedLastSample = nil
-RT.speedDictionaryTargetValue = nil
-RT.drawHitboxes = nil
+local Teazy = (function()
+local Teazy = { Windows = {} }
 
-local STATE = rawget(getfenv(1), "STATE")
-if type(STATE) ~= "table" then STATE = rawget(genv, "STATE") end
-if type(STATE) ~= "table" then
+local G = {
+    Zero = 0,
+    One = 1,
+    Half = 0.5,
+}
+
+local TOKENS = {
+    WindowWidth = 560,
+    WindowHeight = 340,
+    WindowRadius = 6,
+    HeaderHeight = 40,
+    TabRailWidth = 145,
+    Padding = 8,
+    TitleOffset = 10,
+    StrokeThickness = 1,
+    StrokeTransparency = 0.45,
+    ButtonSize = 32,
+    TitleSize = 14,
+    SectionTitleSize = 16,
+    SectionTitleHeight = 24,
+    LabelSize = 13,
+    DisplayOrder = 3,
+    NameSaltMin = 10000,
+    NameSaltMax = 99999,
+    FloatingButtonSize = 48,
+    FloatingButtonMargin = 12,
+    FloatingButtonRadius = 8,
+    FloatingButtonZIndex = 999,
+    FloatingIconScale = 0.92,
+    FloatingIconOffsetX = 0,
+    FloatingIconOffsetY = 0,
+    TabHeight = 32,
+    TabPadding = 6,
+    TabRailPadding = 10,
+    TabLineHeight = 2,
+    TabTitleSize = 13,
+    ControlHeight = 32,
+    ToggleButtonHeight = 28,
+    TogglePadX = 24,
+    ToggleMinWidth = 64,
+    ToggleBrickGap = 6,
+    LabelHeight = 18,
+    ControlGap = 8,
+    InnerGap = 6,
+    ControlPadding = 10,
+    SliderTrackHeight = 4,
+    SliderHitHeight = 18,
+    SliderHandleSize = 13,
+    DropdownOptionHeight = 26,
+    DropdownMaxVisible = 5,
+    DropdownMinWidth = 120,
+    FloatingButtonImage = "rbxassetid://15625932039",
+    FloatingAnimation = 0.22,
+    FloatingPressScale = 0.94,
+    WindowClosedScale = 0.95,
+    DragThreshold = 4,
+    VisibilityKey = Enum.KeyCode.K,
+    CursorBehavior = Enum.MouseBehavior.Default,
+    CursorIconEnabled = true,
+}
+
+local COLORS = {
+    Window = Color3.fromRGB(30, 30, 30),
+    Header = Color3.fromRGB(24, 24, 24),
+    TabRail = Color3.fromRGB(24, 24, 24),
+    Control = Color3.fromRGB(24, 24, 24),
+    DropdownBg = Color3.fromRGB(22, 22, 22),
+    ToggleOff = Color3.fromRGB(24, 24, 24),
+    ToggleOn = Color3.fromRGB(68, 68, 68),
+    Text = Color3.fromRGB(255, 255, 255),
+    MutedText = Color3.fromRGB(165, 165, 165),
+    Button = Color3.fromRGB(200, 200, 200),
+    Hover = Color3.fromRGB(255, 255, 255),
+    Outline = Color3.fromRGB(70, 70, 70),
+    TrackBg = Color3.fromRGB(48, 48, 48),
+    Accent = Color3.fromRGB(145, 145, 145),
+}
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local TextService = game:GetService("TextService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local function tween(object, props, duration)
+    local played
+    pcall(function()
+        local animation = TweenService:Create(
+            object,
+            TweenInfo.new(duration or TOKENS.FloatingAnimation, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+            props
+        )
+        animation:Play()
+        played = animation
+    end)
+    return played
+end
+
+local function new(className, props, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(props or {}) do
+        object[key] = value
+    end
+    if parent then object.Parent = parent end
+    return object
+end
+
+local function squircle(object, radius)
+    return new("UICorner", { CornerRadius = UDim.new(G.Zero, radius) }, object)
+end
+
+local function outline(object, transparency)
+    return new("UIStroke", {
+        Color = COLORS.Outline,
+        Thickness = TOKENS.StrokeThickness,
+        Transparency = transparency or TOKENS.StrokeTransparency,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        LineJoinMode = Enum.LineJoinMode.Round,
+    }, object)
+end
+
+local function clampPosition(position, gui, frame)
+    local viewport = gui.AbsoluteSize
+    local size = frame.AbsoluteSize
+    if viewport.X <= G.Zero or viewport.Y <= G.Zero then return position end
+    local anchorPoint = frame.AnchorPoint
+    local scaleX = position.X.Scale
+    local scaleY = position.Y.Scale
+    local originX = scaleX * viewport.X + position.X.Offset
+    local originY = scaleY * viewport.Y + position.Y.Offset
+    local left = originX - anchorPoint.X * size.X
+    local top = originY - anchorPoint.Y * size.Y
+    local maxLeft = math.max(G.Zero, viewport.X - size.X)
+    local maxTop = math.max(G.Zero, viewport.Y - size.Y)
+    local clampedLeft = math.clamp(left, G.Zero, maxLeft)
+    local clampedTop = math.clamp(top, G.Zero, maxTop)
+    local clampedOriginX = clampedLeft + anchorPoint.X * size.X
+    local clampedOriginY = clampedTop + anchorPoint.Y * size.Y
+    return UDim2.new(scaleX, clampedOriginX - scaleX * viewport.X, scaleY, clampedOriginY - scaleY * viewport.Y)
+end
+
+local CURSOR = {
+    Loop = nil,
+    SavedBehavior = nil,
+    SavedIcon = nil,
+}
+
+local function setMouseState(behavior, icon)
+    pcall(function()
+        UserInputService.MouseBehavior = behavior
+        UserInputService.MouseIconEnabled = icon
+    end)
+end
+
+local function anyVisibleWindow()
+    for _, item in ipairs(Teazy.Windows) do
+        if not item.Destroyed and type(item.IsVisible) == "function" and item.IsVisible() then
+            return true
+        end
+    end
+    return false
+end
+
+local function applyCursorMode()
+    if anyVisibleWindow() then
+        if CURSOR.SavedBehavior == nil then CURSOR.SavedBehavior = UserInputService.MouseBehavior end
+        if CURSOR.SavedIcon == nil then CURSOR.SavedIcon = UserInputService.MouseIconEnabled end
+        setMouseState(TOKENS.CursorBehavior, TOKENS.CursorIconEnabled)
+        if not CURSOR.Loop then
+            CURSOR.Loop = RunService.RenderStepped:Connect(function()
+                if anyVisibleWindow() then
+                    setMouseState(TOKENS.CursorBehavior, TOKENS.CursorIconEnabled)
+                end
+            end)
+        end
+        return
+    end
+
+    if CURSOR.Loop then
+        local loop = CURSOR.Loop
+        CURSOR.Loop = nil
+        pcall(function() loop:Disconnect() end)
+    end
+    if CURSOR.SavedBehavior ~= nil then
+        setMouseState(CURSOR.SavedBehavior, CURSOR.SavedIcon)
+        CURSOR.SavedBehavior = nil
+        CURSOR.SavedIcon = nil
+    end
+end
+
+function Teazy:CreateWindow(opts)
+    opts = opts or {}
+
+    local connections = {}
+    local function track(connection)
+        if connection then table.insert(connections, connection) end
+        return connection
+    end
+    local function disconnectAll()
+        for _, connection in ipairs(connections) do
+            pcall(function() connection:Disconnect() end)
+        end
+        table.clear(connections)
+    end
+
+    local localPlayer = Players.LocalPlayer
+    local playerGui = localPlayer and (localPlayer:FindFirstChild("PlayerGui") or localPlayer:WaitForChild("PlayerGui", 5)) or nil
+    local _, hiddenGui = pcall(function()
+        return typeof(gethui) == "function" and gethui() or nil
+    end)
+    local okCore, coreGui = pcall(function() return game:GetService("CoreGui") end)
+    local host = hiddenGui or (okCore and coreGui or nil) or playerGui
+    if not host then error("TeazyGui: no ScreenGui parent (CoreGui/PlayerGui unavailable)") end
+
+    local gui = new("ScreenGui", {
+        Name = "Teazy_" .. tostring(math.random(TOKENS.NameSaltMin, TOKENS.NameSaltMax)),
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = TOKENS.DisplayOrder,
+        ScreenInsets = Enum.ScreenInsets.None,
+        Enabled = true,
+    }, host)
+    pcall(function() gui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None end)
+
+    local floatingGui = new("ScreenGui", {
+        Name = "TeazyFloating_" .. tostring(math.random(TOKENS.NameSaltMin, TOKENS.NameSaltMax)),
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = TOKENS.DisplayOrder + G.One,
+        ScreenInsets = Enum.ScreenInsets.None,
+        Enabled = true,
+    }, host)
+    pcall(function() floatingGui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None end)
+
+    local frame = new("CanvasGroup", {
+        Name = "Window",
+        AnchorPoint = Vector2.new(G.Half, G.Half),
+        Position = UDim2.fromScale(G.Half, G.Half),
+        Size = UDim2.fromOffset(TOKENS.WindowWidth, TOKENS.WindowHeight),
+        BackgroundColor3 = COLORS.Window,
+        BorderSizePixel = G.Zero,
+        ClipsDescendants = true,
+        Visible = true,
+        BackgroundTransparency = G.Zero,
+        GroupTransparency = G.One,
+        Interactable = true,
+        Active = true,
+    }, gui)
+    squircle(frame, TOKENS.WindowRadius)
+    outline(frame, 0.35)
+    local windowScale = new("UIScale", { Scale = TOKENS.WindowClosedScale }, frame)
+
+    local header = new("Frame", {
+        Name = "Header",
+        Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.HeaderHeight),
+        BackgroundColor3 = COLORS.Header,
+        BorderSizePixel = G.Zero,
+        ClipsDescendants = true,
+        Active = true,
+    }, frame)
+
+    new("Frame", {
+        Name = "HeaderDivider",
+        Position = UDim2.fromOffset(G.Zero, TOKENS.HeaderHeight),
+        Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.StrokeThickness),
+        BackgroundColor3 = COLORS.Outline,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = G.Zero,
+        ZIndex = 5,
+    }, frame)
+
+    local title = new("TextLabel", {
+        Name = "Title",
+        Position = UDim2.fromOffset(TOKENS.Padding + TOKENS.TitleOffset, G.Zero),
+        Size = UDim2.new(
+            G.One,
+            -TOKENS.Padding - TOKENS.TitleOffset - TOKENS.ButtonSize - TOKENS.Padding,
+            G.One,
+            G.Zero
+        ),
+        BackgroundTransparency = G.One,
+        Text = tostring(opts.Title or "TEAZEE"),
+        TextColor3 = COLORS.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = TOKENS.TitleSize,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Active = false,
+    }, header)
+
+    local closeButton = new("TextButton", {
+        Name = "Close",
+        AnchorPoint = Vector2.new(G.One, G.Half),
+        Position = UDim2.new(G.One, -TOKENS.Padding, G.Half, G.Zero),
+        Size = UDim2.fromOffset(TOKENS.ButtonSize, TOKENS.ButtonSize),
+        BackgroundTransparency = G.One,
+        AutoButtonColor = false,
+        BorderSizePixel = G.Zero,
+        Text = "x",
+        TextColor3 = COLORS.Button,
+        Font = Enum.Font.GothamBold,
+        TextSize = TOKENS.TitleSize + 2,
+        Active = true,
+        Modal = false,
+    }, header)
+    track(closeButton.MouseEnter:Connect(function() closeButton.TextColor3 = COLORS.Hover end))
+    track(closeButton.MouseLeave:Connect(function() closeButton.TextColor3 = COLORS.Button end))
+
+    local bodyOffsetY = TOKENS.HeaderHeight + TOKENS.StrokeThickness
+
+    local tabRail = new("ScrollingFrame", {
+        Name = "TabRail",
+        Position = UDim2.fromOffset(G.Zero, bodyOffsetY),
+        Size = UDim2.new(G.Zero, TOKENS.TabRailWidth, G.One, -bodyOffsetY),
+        BackgroundColor3 = COLORS.TabRail,
+        BorderSizePixel = G.Zero,
+        ScrollBarThickness = 2,
+        ScrollBarImageColor3 = COLORS.Outline,
+        CanvasSize = UDim2.new(G.Zero, G.Zero, G.Zero, G.Zero),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ClipsDescendants = true,
+        Active = true,
+    }, frame)
+    new("UIListLayout", {
+        Padding = UDim.new(G.Zero, 4),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, tabRail)
+    new("UIPadding", {
+        PaddingTop = UDim.new(G.Zero, TOKENS.TabRailPadding),
+        PaddingBottom = UDim.new(G.Zero, TOKENS.TabRailPadding),
+        PaddingLeft = UDim.new(G.Zero, TOKENS.TabRailPadding),
+        PaddingRight = UDim.new(G.Zero, TOKENS.TabRailPadding),
+    }, tabRail)
+
+    new("Frame", {
+        Name = "RailDivider",
+        Position = UDim2.fromOffset(TOKENS.TabRailWidth, bodyOffsetY),
+        Size = UDim2.new(G.Zero, TOKENS.StrokeThickness, G.One, -bodyOffsetY),
+        BackgroundColor3 = COLORS.Outline,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = G.Zero,
+        ZIndex = 5,
+    }, frame)
+
+    local contentOffsetX = TOKENS.TabRailWidth + TOKENS.StrokeThickness
+
+    local content = new("Frame", {
+        Name = "Content",
+        Position = UDim2.fromOffset(contentOffsetX, bodyOffsetY),
+        Size = UDim2.new(G.One, -contentOffsetX, G.One, -bodyOffsetY),
+        BackgroundTransparency = G.One,
+        BorderSizePixel = G.Zero,
+        ClipsDescendants = true,
+        Active = true,
+    }, frame)
+
+    local window = {
+        Gui = gui,
+        Frame = frame,
+        Header = header,
+        Title = title,
+        TabRail = tabRail,
+        Content = content,
+        Tabs = {},
+        ActiveTab = nil,
+        Dropdowns = {},
+        CloseOnly = true,
+        CloseButton = closeButton,
+    }
+    table.insert(Teazy.Windows, window)
+
+    local visible = true
+    local destroyed = false
+    local openAnimation = nil
+    local scaleAnimation = nil
+    local windowDragging = false
+    local windowDragStart = nil
+    local windowStart = nil
+    local draggingFloating = false
+    local floatingDragStart = nil
+    local floatingButtonStart = nil
+    local floatingDragMoved = false
+
+    window.CloseDropdowns = function()
+        for _, dropdown in ipairs(window.Dropdowns) do
+            if dropdown.Close then pcall(dropdown.Close) end
+        end
+    end
+
+    local function setOpen(value)
+        if destroyed then return end
+        visible = value and true or false
+        if not visible then window.CloseDropdowns() end
+        if openAnimation then pcall(function() openAnimation:Cancel() end) end
+        if scaleAnimation then pcall(function() scaleAnimation:Cancel() end) end
+
+        if visible then
+            gui.Enabled = true
+            frame.Visible = true
+            frame.Position = clampPosition(frame.Position, gui, frame)
+            frame.Interactable = true
+            frame.Active = true
+            frame.GroupTransparency = G.One
+            windowScale.Scale = TOKENS.WindowClosedScale
+            openAnimation = tween(frame, { GroupTransparency = G.Zero }, TOKENS.FloatingAnimation)
+            scaleAnimation = tween(windowScale, { Scale = G.One }, TOKENS.FloatingAnimation)
+        else
+            openAnimation = tween(frame, { GroupTransparency = G.One }, TOKENS.FloatingAnimation)
+            scaleAnimation = tween(windowScale, { Scale = TOKENS.WindowClosedScale }, TOKENS.FloatingAnimation)
+            frame.Interactable = false
+            frame.Active = false
+            windowDragging = false
+            draggingFloating = false
+            task.delay(TOKENS.FloatingAnimation, function()
+                if not visible and not destroyed then
+                    gui.Enabled = false
+                    floatingGui.Enabled = true
+                    frame.Visible = false
+                    frame.GroupTransparency = G.Zero
+                    windowScale.Scale = G.One
+                end
+            end)
+        end
+
+        applyCursorMode()
+    end
+
+    window.Show = function() setOpen(true) end
+    window.Hide = function() setOpen(false) end
+    window.Toggle = function() setOpen(not visible) end
+    window.IsVisible = function() return visible end
+
+    function window:SelectTab(targetTab)
+        window.CloseDropdowns()
+        window.ActiveTab = targetTab
+        for _, item in ipairs(window.Tabs) do
+            local isSelected = (item == targetTab)
+            item.Page.Visible = isSelected
+            tween(item.Button, {
+                TextColor3 = isSelected and COLORS.Text or COLORS.MutedText,
+            }, TOKENS.FloatingAnimation)
+            tween(item.Line, {
+                Size = UDim2.new(G.Zero, isSelected and item.TargetLineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight)
+            }, TOKENS.FloatingAnimation)
+        end
+    end
+
+    function window:CreateTab(name)
+        local tabName = tostring(name or "Tab")
+
+        local page = new("ScrollingFrame", {
+            Name = "Page_" .. tabName,
+            Size = UDim2.fromScale(G.One, G.One),
+            BackgroundTransparency = G.One,
+            BorderSizePixel = G.Zero,
+            ScrollBarThickness = 3,
+            ScrollBarImageColor3 = COLORS.Outline,
+            CanvasSize = UDim2.new(G.Zero, G.Zero, G.Zero, G.Zero),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            Visible = false,
+            Selectable = false,
+            Active = true,
+        }, content)
+        new("UIListLayout", {
+            Padding = UDim.new(G.Zero, TOKENS.ControlGap),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+        }, page)
+        new("UIPadding", {
+            PaddingTop = UDim.new(G.Zero, TOKENS.TabRailPadding),
+            PaddingBottom = UDim.new(G.Zero, TOKENS.TabRailPadding),
+            PaddingLeft = UDim.new(G.Zero, TOKENS.TabRailPadding + 2),
+            PaddingRight = UDim.new(G.Zero, TOKENS.TabRailPadding + 4),
+        }, page)
+
+        local tabButton = new("TextButton", {
+            Name = "Tab_" .. tabName,
+            Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.TabHeight),
+            BackgroundTransparency = G.One,
+            BorderSizePixel = G.Zero,
+            AutoButtonColor = false,
+            Active = true,
+            Modal = false,
+            Text = tabName,
+            TextColor3 = COLORS.MutedText,
+            Font = Enum.Font.GothamBold,
+            TextSize = TOKENS.TabTitleSize,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ClipsDescendants = true,
+        }, tabRail)
+        new("UIPadding", {
+            PaddingLeft = UDim.new(G.Zero, TOKENS.TabPadding),
+            PaddingRight = UDim.new(G.Zero, TOKENS.TabPadding),
+        }, tabButton)
+
+        local maxTextWidth = TOKENS.TabRailWidth - (TOKENS.TabRailPadding * 2) - (TOKENS.TabPadding * 2)
+        local measuredWidth = TextService:GetTextSize(
+            tabName,
+            TOKENS.TabTitleSize,
+            Enum.Font.GothamBold,
+            Vector2.new(1000, TOKENS.TabHeight)
+        ).X
+        local targetLineWidth = math.clamp(measuredWidth, 12, maxTextWidth)
+
+        local line = new("Frame", {
+            Name = "Line",
+            AnchorPoint = Vector2.new(G.Zero, G.One),
+            Position = UDim2.new(G.Zero, G.Zero, G.One, -4),
+            Size = UDim2.new(G.Zero, G.Zero, G.Zero, TOKENS.TabLineHeight),
+            BackgroundColor3 = COLORS.Text,
+            BorderSizePixel = G.Zero,
+            ZIndex = tabButton.ZIndex + G.One,
+        }, tabButton)
+        squircle(line, TOKENS.TabLineHeight)
+
+        local tab = {
+            Name = tabName,
+            Button = tabButton,
+            Page = page,
+            Content = page,
+            Line = line,
+            TargetLineWidth = targetLineWidth,
+        }
+        table.insert(window.Tabs, tab)
+
+        track(tabButton.MouseEnter:Connect(function()
+            tween(tabButton, { TextColor3 = COLORS.Text }, TOKENS.FloatingAnimation)
+            tween(line, { Size = UDim2.new(G.Zero, targetLineWidth, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+        end))
+        track(tabButton.MouseLeave:Connect(function()
+            if window.ActiveTab ~= tab then
+                tween(tabButton, { TextColor3 = COLORS.MutedText }, TOKENS.FloatingAnimation)
+                tween(line, { Size = UDim2.new(G.Zero, G.Zero, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+            end
+        end))
+        track(tabButton.MouseButton1Click:Connect(function()
+            window:SelectTab(tab)
+        end))
+
+        if #window.Tabs == 1 then
+            window:SelectTab(tab)
+        end
+
+        local currentBrickWall = nil
+        local function closeBrickWall()
+            currentBrickWall = nil
+        end
+
+        local function getBrickWall()
+            if currentBrickWall and currentBrickWall.Parent == page then
+                return currentBrickWall
+            end
+            local wall = new("Frame", {
+                Name = "ToggleBrickWall",
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.ToggleButtonHeight),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = G.One,
+                BorderSizePixel = G.Zero,
+            }, page)
+            new("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal,
+                Wraps = true,
+                HorizontalAlignment = Enum.HorizontalAlignment.Left,
+                VerticalAlignment = Enum.VerticalAlignment.Top,
+                Padding = UDim.new(G.Zero, TOKENS.ToggleBrickGap),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+            }, wall)
+            currentBrickWall = wall
+            return wall
+        end
+
+        local function row(height)
+            closeBrickWall()
+            return new("Frame", {
+                Size = UDim2.new(G.One, G.Zero, G.Zero, height or TOKENS.ControlHeight),
+                BackgroundTransparency = G.One,
+                BorderSizePixel = G.Zero,
+            }, page)
+        end
+
+        local function caption(parent, text, offset)
+            return new("TextLabel", {
+                Position = UDim2.fromOffset(G.Zero, G.Zero),
+                Size = UDim2.new(G.One, -(offset or G.Zero), G.Zero, TOKENS.LabelHeight),
+                BackgroundTransparency = G.One,
+                Text = tostring(text),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamMedium,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextYAlignment = Enum.TextYAlignment.Center,
+            }, parent)
+        end
+
+        local function control(object, height)
+            squircle(object, TOKENS.WindowRadius)
+            object.BackgroundColor3 = COLORS.Control
+            object.BackgroundTransparency = G.Zero
+            object.BorderSizePixel = G.Zero
+            object.Size = UDim2.new(G.One, G.Zero, G.Zero, height or TOKENS.ControlHeight)
+            return object
+        end
+
+        function tab:Label(text)
+            local parent = row(TOKENS.SectionTitleHeight)
+            local labelObj = new("TextLabel", {
+                Position = UDim2.fromOffset(G.Zero, 2),
+                Size = UDim2.new(G.One, G.Zero, G.One, -2),
+                BackgroundTransparency = G.One,
+                Text = tostring(text or ""),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = TOKENS.SectionTitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextYAlignment = Enum.TextYAlignment.Center,
+            }, parent)
+
+            local object = { Label = labelObj, Row = parent }
+            function object:Get() return labelObj.Text end
+            function object:Set(newText) labelObj.Text = tostring(newText or "") end
+            return object
+        end
+
+        function tab:Toggle(label, default, callback)
+            local wall = getBrickWall()
+            local textStr = tostring(label)
+
+            local textWidth = TextService:GetTextSize(
+                textStr,
+                TOKENS.LabelSize,
+                Enum.Font.GothamBold,
+                Vector2.new(400, TOKENS.ToggleButtonHeight)
+            ).X
+            local maxBrickWidth = TOKENS.WindowWidth - contentOffsetX - (TOKENS.TabRailPadding * 2) - 8
+            local brickWidth = math.clamp(textWidth + TOKENS.TogglePadX, TOKENS.ToggleMinWidth, maxBrickWidth)
+
+            local button = new("TextButton", {
+                Size = UDim2.fromOffset(brickWidth, TOKENS.ToggleButtonHeight),
+                BackgroundColor3 = COLORS.ToggleOff,
+                BorderSizePixel = G.Zero,
+                AutoButtonColor = false,
+                Text = textStr,
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.GothamBold,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                TextYAlignment = Enum.TextYAlignment.Center,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                Modal = false,
+            }, wall)
+            squircle(button, TOKENS.WindowRadius)
+
+            local enabled = default and true or false
+
+            local function apply(value, fire)
+                enabled = value and true or false
+                tween(button, {
+                    BackgroundColor3 = enabled and COLORS.ToggleOn or COLORS.ToggleOff,
+                    TextColor3 = enabled and COLORS.Text or COLORS.MutedText,
+                }, TOKENS.FloatingAnimation)
+                if fire and callback then pcall(callback, enabled) end
+            end
+
+            apply(enabled, false)
+            track(button.MouseButton1Click:Connect(function() apply(not enabled, true) end))
+
+            local object = { Button = button, Wall = wall }
+            function object:Get() return enabled end
+            function object:Set(value) apply(value, false) end
+            function object:Toggle() apply(not enabled, true) end
+            return object
+        end
+
+        function tab:Slider(label, minimum, maximum, default, callback)
+            local minInt = math.floor((tonumber(minimum) or 0) + 0.5)
+            local maxInt = math.floor((tonumber(maximum) or 100) + 0.5)
+            if maxInt < minInt then maxInt = minInt end
+
+            local totalHeight = TOKENS.LabelHeight + TOKENS.InnerGap + TOKENS.SliderHitHeight
+            local parent = row(totalHeight)
+            caption(parent, label, 55)
+
+            local valueLabel = new("TextLabel", {
+                AnchorPoint = Vector2.new(G.One, G.Zero),
+                Position = UDim2.new(G.One, G.Zero, G.Zero, G.Zero),
+                Size = UDim2.fromOffset(50, TOKENS.LabelHeight),
+                BackgroundTransparency = G.One,
+                Text = "",
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Right,
+            }, parent)
+
+            local value = math.clamp(math.floor((tonumber(default) or minInt) + 0.5), minInt, maxInt)
+
+            local sliderTrack = new("TextButton", {
+                Position = UDim2.fromOffset(G.Zero, TOKENS.LabelHeight + TOKENS.InnerGap),
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.SliderHitHeight),
+                BorderSizePixel = G.Zero,
+                AutoButtonColor = false,
+                Text = "",
+                BackgroundTransparency = G.One,
+                Modal = false,
+            }, parent)
+
+            local bgTrack = new("Frame", {
+                AnchorPoint = Vector2.new(G.Zero, G.Half),
+                Position = UDim2.new(G.Zero, G.Zero, G.Half, G.Zero),
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.SliderTrackHeight),
+                BackgroundColor3 = COLORS.TrackBg,
+                BorderSizePixel = G.Zero,
+            }, sliderTrack)
+            squircle(bgTrack, TOKENS.SliderTrackHeight)
+
+            local fill = new("Frame", {
+                AnchorPoint = Vector2.new(G.Zero, G.Half),
+                Position = UDim2.new(G.Zero, G.Zero, G.Half, G.Zero),
+                Size = UDim2.new(G.Half, G.Zero, G.Zero, TOKENS.SliderTrackHeight),
+                BackgroundColor3 = COLORS.Accent,
+                BorderSizePixel = G.Zero,
+            }, sliderTrack)
+            squircle(fill, TOKENS.SliderTrackHeight)
+
+            local handle = new("Frame", {
+                AnchorPoint = Vector2.new(G.Half, G.Half),
+                Position = UDim2.new(G.Half, G.Zero, G.Half, G.Zero),
+                Size = UDim2.fromOffset(TOKENS.SliderHandleSize, TOKENS.SliderHandleSize),
+                BackgroundColor3 = COLORS.Text,
+                BorderSizePixel = G.Zero,
+                ZIndex = fill.ZIndex + 1,
+            }, sliderTrack)
+            squircle(handle, TOKENS.SliderHandleSize)
+
+            local sliderDragging = false
+            local function apply(nextValue, fire)
+                local rounded = math.floor((tonumber(nextValue) or minInt) + 0.5)
+                value = math.clamp(rounded, minInt, maxInt)
+                local range = maxInt - minInt
+                local alpha = range > 0 and ((value - minInt) / range) or 0
+                valueLabel.Text = tostring(value)
+
+                fill.Size = UDim2.new(alpha, G.Zero, G.Zero, TOKENS.SliderTrackHeight)
+                handle.Position = UDim2.new(alpha, G.Zero, G.Half, G.Zero)
+                if fire and callback then pcall(callback, value) end
+            end
+
+            local function fromInput(input)
+                local trackWidth = sliderTrack.AbsoluteSize.X
+                if trackWidth <= 0 then return end
+                local alpha = math.clamp((input.Position.X - sliderTrack.AbsolutePosition.X) / trackWidth, G.Zero, G.One)
+                apply(minInt + alpha * (maxInt - minInt), true)
+            end
+
+            track(sliderTrack.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    sliderDragging = true
+                    fromInput(input)
+                end
+            end))
+            track(UserInputService.InputChanged:Connect(function(input)
+                if sliderDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                    fromInput(input)
+                end
+            end))
+            track(UserInputService.InputEnded:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    sliderDragging = false
+                end
+            end))
+
+            apply(value, false)
+            local object = { Track = sliderTrack, Fill = fill, Handle = handle, Row = parent }
+            function object:Get() return value end
+            function object:Set(nextValue) apply(nextValue, false) end
+            return object
+        end
+
+        function tab:Input(label, placeholder, default, callback)
+            local totalHeight = TOKENS.LabelHeight + TOKENS.InnerGap + TOKENS.ControlHeight
+            local parent = row(totalHeight)
+            caption(parent, label, G.Zero)
+
+            local box = control(new("TextBox", {
+                Position = UDim2.fromOffset(G.Zero, TOKENS.LabelHeight + TOKENS.InnerGap),
+                ClearTextOnFocus = false,
+                PlaceholderText = placeholder or "",
+                Text = tostring(default or ""),
+                TextColor3 = COLORS.Text,
+                PlaceholderColor3 = COLORS.MutedText,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.TitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, parent), TOKENS.ControlHeight)
+
+            new("UIPadding", {
+                PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding),
+                PaddingRight = UDim.new(G.Zero, TOKENS.ControlPadding),
+            }, box)
+
+            track(box.FocusLost:Connect(function(enterPressed)
+                if callback then pcall(callback, box.Text, enterPressed) end
+            end))
+
+            local object = { Box = box, Row = parent }
+            function object:Get() return box.Text end
+            function object:Set(value) box.Text = tostring(value or "") end
+            return object
+        end
+
+        function tab:Dropdown(label, options, default, callback)
+            local totalHeight = TOKENS.LabelHeight + TOKENS.InnerGap + TOKENS.ControlHeight
+            local parent = row(totalHeight)
+            caption(parent, label, G.Zero)
+
+            options = options or {}
+            local selected = tostring(default or options[1] or "")
+
+            local button = control(new("TextButton", {
+                Position = UDim2.fromOffset(G.Zero, TOKENS.LabelHeight + TOKENS.InnerGap),
+                AutoButtonColor = false,
+                Text = selected,
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.TitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Modal = false,
+            }, parent), TOKENS.ControlHeight)
+            new("UIPadding", {
+                PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding),
+                PaddingRight = UDim.new(G.Zero, TOKENS.ControlPadding + 18),
+            }, button)
+
+            local arrow = new("TextLabel", {
+                AnchorPoint = Vector2.new(G.One, G.Half),
+                Position = UDim2.new(G.One, 14, G.Half, G.Zero),
+                Size = UDim2.fromOffset(14, 14),
+                BackgroundTransparency = G.One,
+                Text = "v",
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.GothamBold,
+                TextSize = 11,
+            }, button)
+
+            local list = new("CanvasGroup", {
+                Size = UDim2.fromOffset(TOKENS.DropdownMinWidth, TOKENS.DropdownOptionHeight),
+                BackgroundColor3 = COLORS.DropdownBg,
+                BackgroundTransparency = 0.14,
+                BorderSizePixel = G.Zero,
+                Visible = false,
+                ZIndex = TOKENS.FloatingButtonZIndex - G.One,
+                GroupTransparency = G.One,
+                ClipsDescendants = true,
+                Active = true,
+            }, gui)
+            squircle(list, TOKENS.WindowRadius)
+
+            local scroller = new("ScrollingFrame", {
+                Size = UDim2.fromScale(G.One, G.One),
+                BackgroundTransparency = G.One,
+                BorderSizePixel = G.Zero,
+                CanvasSize = UDim2.new(G.Zero, G.Zero, G.Zero, G.Zero),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 2,
+                ScrollBarImageColor3 = COLORS.Outline,
+                Selectable = false,
+            }, list)
+            new("UIListLayout", {
+                Padding = UDim.new(G.Zero, 2),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+            }, scroller)
+            new("UIPadding", {
+                PaddingTop = UDim.new(G.Zero, 4),
+                PaddingBottom = UDim.new(G.Zero, 4),
+                PaddingLeft = UDim.new(G.Zero, 6),
+                PaddingRight = UDim.new(G.Zero, 6),
+            }, scroller)
+
+            local object = { Button = button, List = list, Row = parent }
+            local listAnimation = nil
+            local optionItems = {}
+
+            local maxOptTextWidth = TOKENS.DropdownMinWidth - 24
+            for _, opt in ipairs(options) do
+                local w = TextService:GetTextSize(tostring(opt), TOKENS.TabTitleSize, Enum.Font.GothamMedium, Vector2.new(600, TOKENS.DropdownOptionHeight)).X
+                if w > maxOptTextWidth then
+                    maxOptTextWidth = w
+                end
+            end
+
+            local function placeList()
+                local actualPopupWidth = math.clamp(maxOptTextWidth + 24, TOKENS.DropdownMinWidth, math.max(TOKENS.DropdownMinWidth, button.AbsoluteSize.X))
+                local x = (button.AbsolutePosition.X + button.AbsoluteSize.X - actualPopupWidth) - gui.AbsolutePosition.X
+                local y = (button.AbsolutePosition.Y + button.AbsoluteSize.Y + 4) - gui.AbsolutePosition.Y
+                local visibleCount = math.clamp(#options, 1, TOKENS.DropdownMaxVisible)
+                local totalListHeight = visibleCount * TOKENS.DropdownOptionHeight + math.max(0, visibleCount - 1) * 2 + 8
+                list.Position = UDim2.fromOffset(x, y)
+                list.Size = UDim2.fromOffset(actualPopupWidth, totalListHeight)
+            end
+
+            local function refreshOptionStates()
+                for _, item in ipairs(optionItems) do
+                    local isSelected = (item.Value == selected)
+                    tween(item.Button, {
+                        TextColor3 = isSelected and COLORS.Text or COLORS.MutedText,
+                    }, TOKENS.FloatingAnimation)
+                    tween(item.Line, {
+                        Size = UDim2.new(G.Zero, isSelected and item.LineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight)
+                    }, TOKENS.FloatingAnimation)
+                end
+            end
+
+            local function close()
+                if not list.Visible then return end
+                if listAnimation then pcall(function() listAnimation:Cancel() end) end
+                tween(arrow, { Rotation = 0 }, TOKENS.FloatingAnimation)
+                listAnimation = tween(list, { GroupTransparency = G.One }, TOKENS.FloatingAnimation)
+                task.delay(TOKENS.FloatingAnimation, function()
+                    if list and list.Parent and list.GroupTransparency >= 0.95 then
+                        list.Visible = false
+                    end
+                end)
+            end
+
+            local function open()
+                window.CloseDropdowns()
+                placeList()
+                refreshOptionStates()
+                list.Visible = true
+                list.GroupTransparency = G.One
+                tween(arrow, { Rotation = 180 }, TOKENS.FloatingAnimation)
+                listAnimation = tween(list, { GroupTransparency = G.Zero }, TOKENS.FloatingAnimation)
+            end
+
+            object.Close = close
+            object.Open = open
+            table.insert(window.Dropdowns, object)
+
+            track(button.MouseButton1Click:Connect(function()
+                if list.Visible then close() else open() end
+            end))
+
+            for _, option in ipairs(options) do
+                local optText = tostring(option)
+                local optionButton = new("TextButton", {
+                    Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.DropdownOptionHeight),
+                    BackgroundTransparency = G.One,
+                    BorderSizePixel = G.Zero,
+                    AutoButtonColor = false,
+                    Text = optText,
+                    TextColor3 = (optText == selected) and COLORS.Text or COLORS.MutedText,
+                    Font = Enum.Font.GothamMedium,
+                    TextSize = TOKENS.TabTitleSize,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = list.ZIndex + 1,
+                }, scroller)
+                new("UIPadding", {
+                    PaddingLeft = UDim.new(G.Zero, 6),
+                    PaddingRight = UDim.new(G.Zero, 6),
+                }, optionButton)
+
+                local optMeasured = TextService:GetTextSize(optText, TOKENS.TabTitleSize, Enum.Font.GothamMedium, Vector2.new(600, TOKENS.DropdownOptionHeight)).X
+                local optLineWidth = math.max(10, optMeasured)
+
+                local optLine = new("Frame", {
+                    Name = "Line",
+                    AnchorPoint = Vector2.new(G.Zero, G.One),
+                    Position = UDim2.new(G.Zero, G.Zero, G.One, -3),
+                    Size = UDim2.new(G.Zero, (optText == selected) and optLineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight),
+                    BackgroundColor3 = COLORS.Text,
+                    BorderSizePixel = G.Zero,
+                    ZIndex = optionButton.ZIndex + 1,
+                }, optionButton)
+                squircle(optLine, TOKENS.TabLineHeight)
+
+                local itemData = {
+                    Value = optText,
+                    Button = optionButton,
+                    Line = optLine,
+                    LineWidth = optLineWidth,
+                }
+                table.insert(optionItems, itemData)
+
+                track(optionButton.MouseEnter:Connect(function()
+                    tween(optionButton, { TextColor3 = COLORS.Text }, TOKENS.FloatingAnimation)
+                    tween(optLine, { Size = UDim2.new(G.Zero, optLineWidth, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+                end))
+                track(optionButton.MouseLeave:Connect(function()
+                    if selected ~= optText then
+                        tween(optionButton, { TextColor3 = COLORS.MutedText }, TOKENS.FloatingAnimation)
+                        tween(optLine, { Size = UDim2.new(G.Zero, G.Zero, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+                    end
+                end))
+                track(optionButton.MouseButton1Click:Connect(function()
+                    selected = optText
+                    button.Text = selected
+                    refreshOptionStates()
+                    close()
+                    if callback then pcall(callback, selected) end
+                end))
+            end
+
+            function object:Get() return selected end
+            function object:Set(value)
+                selected = tostring(value or "")
+                button.Text = selected
+                refreshOptionStates()
+            end
+            return object
+        end
+
+        function tab:Hotkey(label, default, targetOrCallback)
+            local parent = row(TOKENS.ControlHeight)
+            local key = default or Enum.KeyCode.F
+            local boundToggle = (type(targetOrCallback) == "table" and targetOrCallback.Toggle) and targetOrCallback or nil
+            local callback = (type(targetOrCallback) == "function") and targetOrCallback or nil
+            local state = boundToggle and boundToggle:Get() or false
+
+            local keyLabel = new("TextLabel", {
+                Size = UDim2.new(G.One, -(TOKENS.ButtonSize + 24), G.One, G.Zero),
+                BackgroundTransparency = G.One,
+                Text = tostring(label),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamMedium,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, parent)
+
+            local button = control(new("TextButton", {
+                AnchorPoint = Vector2.new(G.One, G.Half),
+                Position = UDim2.new(G.One, G.Zero, G.Half, G.Zero),
+                AutoButtonColor = false,
+                Text = key.Name,
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = TOKENS.LabelSize,
+                Modal = false,
+            }, parent), TOKENS.ControlHeight - 4)
+            button.Size = UDim2.fromOffset(TOKENS.ButtonSize + 14, TOKENS.ControlHeight - 4)
+
+            local listening = false
+            track(button.MouseButton1Click:Connect(function()
+                listening = true
+                button.Text = "..."
+            end))
+
+            track(UserInputService.InputBegan:Connect(function(input, processed)
+                if destroyed or processed then return end
+                if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+                if listening then
+                    listening = false
+                    key = input.KeyCode
+                    button.Text = key.Name
+                    return
+                end
+
+                if key and input.KeyCode == key then
+                    if boundToggle then
+                        boundToggle:Toggle()
+                        state = boundToggle:Get()
+                    else
+                        state = not state
+                    end
+                    if callback then
+                        pcall(callback, state, key)
+                    end
+                end
+            end))
+
+            local object = { Button = button, Label = keyLabel, Row = parent }
+            function object:Get() return key end
+            function object:Set(value)
+                key = value
+                button.Text = value and value.Name or ""
+            end
+            function object:Bind(target)
+                if type(target) == "table" and target.Toggle then
+                    boundToggle = target
+                    callback = nil
+                elseif type(target) == "function" then
+                    callback = target
+                    boundToggle = nil
+                end
+            end
+            return object
+        end
+
+        return tab
+    end
+
+    track(header.InputBegan:Connect(function(input, processed)
+        if processed then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        window.CloseDropdowns()
+        windowDragging = true
+        windowDragStart = input.Position
+        windowStart = frame.Position
+    end))
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not windowDragging or not windowDragStart or not windowStart then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local delta = input.Position - windowDragStart
+        local candidate = UDim2.new(
+            windowStart.X.Scale,
+            windowStart.X.Offset + delta.X,
+            windowStart.Y.Scale,
+            windowStart.Y.Offset + delta.Y
+        )
+        frame.Position = clampPosition(candidate, gui, frame)
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        windowDragging = false
+    end))
+
+    local floating = new("ImageButton", {
+        Name = "FloatingButton",
+        AnchorPoint = Vector2.new(G.Half, G.Half),
+        Position = UDim2.new(
+            G.One,
+            -TOKENS.FloatingButtonMargin - TOKENS.FloatingButtonSize * G.Half,
+            G.One,
+            -TOKENS.FloatingButtonMargin - TOKENS.FloatingButtonSize * G.Half
+        ),
+        Size = UDim2.fromOffset(TOKENS.FloatingButtonSize, TOKENS.FloatingButtonSize),
+        BackgroundColor3 = COLORS.Window,
+        BackgroundTransparency = G.One,
+        BorderSizePixel = G.Zero,
+        AutoButtonColor = false,
+        Active = true,
+        ClipsDescendants = true,
+        Modal = false,
+        ZIndex = TOKENS.FloatingButtonZIndex,
+        Image = "",
+    }, floatingGui)
+    squircle(floating, TOKENS.FloatingButtonRadius)
+    local floatingStroke = outline(floating, G.One)
+    local floatingScale = new("UIScale", { Scale = TOKENS.WindowClosedScale }, floating)
+    local floatingIcon = new("ImageLabel", {
+        Name = "Icon",
+        AnchorPoint = Vector2.new(G.Half, G.Half),
+        Position = UDim2.new(G.Half, TOKENS.FloatingIconOffsetX, G.Half, TOKENS.FloatingIconOffsetY),
+        Size = UDim2.fromScale(TOKENS.FloatingIconScale, TOKENS.FloatingIconScale),
+        BackgroundTransparency = G.One,
+        BorderSizePixel = G.Zero,
+        Image = TOKENS.FloatingButtonImage,
+        ImageColor3 = COLORS.Text,
+        ImageTransparency = G.One,
+        ScaleType = Enum.ScaleType.Fit,
+        ZIndex = TOKENS.FloatingButtonZIndex + G.One,
+    }, floating)
+    window.FloatingButton = floating
+    window.FloatingButtonGui = floatingGui
+
+    tween(floating, { BackgroundTransparency = G.Zero }, TOKENS.FloatingAnimation)
+    tween(floatingIcon, { ImageTransparency = G.Zero }, TOKENS.FloatingAnimation)
+    tween(floatingStroke, { Transparency = 0.35 }, TOKENS.FloatingAnimation)
+    tween(floatingScale, { Scale = G.One }, TOKENS.FloatingAnimation)
+
+    track(floating.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        draggingFloating = true
+        floatingDragMoved = false
+        floatingDragStart = input.Position
+        floatingButtonStart = floating.Position
+        tween(floatingScale, { Scale = TOKENS.FloatingPressScale }, TOKENS.FloatingAnimation)
+    end))
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not draggingFloating or not floatingDragStart or not floatingButtonStart then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local delta = input.Position - floatingDragStart
+        if delta.Magnitude >= TOKENS.DragThreshold then floatingDragMoved = true end
+        floating.Position = UDim2.new(
+            floatingButtonStart.X.Scale,
+            floatingButtonStart.X.Offset + delta.X,
+            floatingButtonStart.Y.Scale,
+            floatingButtonStart.Y.Offset + delta.Y
+        )
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        draggingFloating = false
+        tween(floatingScale, { Scale = G.One }, TOKENS.FloatingAnimation)
+    end))
+    track(floating.MouseButton1Click:Connect(function()
+        if floatingDragMoved then
+            floatingDragMoved = false
+            return
+        end
+        setOpen(not visible)
+    end))
+
+    local function destroy()
+        if destroyed then return end
+        destroyed = true
+        windowDragging = false
+        draggingFloating = false
+        window.CloseDropdowns()
+        if openAnimation then pcall(function() openAnimation:Cancel() end) end
+        if scaleAnimation then pcall(function() scaleAnimation:Cancel() end) end
+
+        frame.Interactable = false
+        frame.Active = false
+        if floating then
+            floating.Interactable = false
+            floating.Active = false
+        end
+
+        tween(frame, { GroupTransparency = G.One }, TOKENS.FloatingAnimation)
+        tween(windowScale, { Scale = TOKENS.WindowClosedScale }, TOKENS.FloatingAnimation)
+        tween(floating, { BackgroundTransparency = G.One }, TOKENS.FloatingAnimation)
+        tween(floatingIcon, { ImageTransparency = G.One }, TOKENS.FloatingAnimation)
+        tween(floatingStroke, { Transparency = G.One }, TOKENS.FloatingAnimation)
+        tween(floatingScale, { Scale = TOKENS.WindowClosedScale }, TOKENS.FloatingAnimation)
+
+        task.delay(TOKENS.FloatingAnimation, function()
+            disconnectAll()
+            if gui and gui.Parent then gui:Destroy() end
+            if floatingGui and floatingGui.Parent then floatingGui:Destroy() end
+            for index, entry in ipairs(Teazy.Windows) do
+                if entry == window then
+                    table.remove(Teazy.Windows, index)
+                    break
+                end
+            end
+        end)
+
+        window.Destroyed = true
+        applyCursorMode()
+    end
+
+    window.Destroy = destroy
+    track(closeButton.MouseButton1Click:Connect(destroy))
+    track(UserInputService.InputBegan:Connect(function(input, processed)
+        if destroyed or processed then return end
+        if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == TOKENS.VisibilityKey then
+            setOpen(not visible)
+        end
+    end))
+
+    setOpen(true)
+    return window
+end
+return Teazy
+end)()
+
+;(function()
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local UserInputService = game:GetService("UserInputService")
+local localPlayer = Players.LocalPlayer
+
+local STATE = nil
+do
+    local genv = getgenv and getgenv() or _G
+    local old = genv.__monkey_esp_manual_cleanups
+    if type(old) == "table" then
+        for _, fn in ipairs(old) do pcall(fn) end
+        table.clear(old)
+    end
     local manualCleanups = {}
     STATE = {
         onCleanup = function(fn) table.insert(manualCleanups, fn) end,
@@ -309,10 +1583,10 @@ if type(STATE) ~= "table" then
     genv.__monkey_esp_manual_cleanups = manualCleanups
 end
 
-local S = genv[CFG.StateGlobal]
+local S = getgenv()[CFG.StateGlobal]
 if type(S) ~= "table" then
     S = {}
-    genv[CFG.StateGlobal] = S
+    getgenv()[CFG.StateGlobal] = S
 end
 S.monster = false
 S.monkey = false
@@ -336,19 +1610,6 @@ S.unlockCamera = false
 S.autoWinRound = false
 S.showHitboxes = nil
 S.freezeAntiClip = nil
-genv.__monkey_esp_debug = nil
-
-local Teazy = genv[CFG.TeazyGlobal]
-if type(Teazy) ~= "table" then
-    local chunk, loadErr = loadstring(readfile(CFG.TeazyFile), "@" .. CFG.TeazyFile)
-    if not chunk then error("MonkeyESP: " .. tostring(loadErr)) end
-    local ok, lib = pcall(chunk)
-    if not ok or type(lib) ~= "table" then
-        error("MonkeyESP: TeazyGui.lua не загрузился — " .. tostring(lib))
-    end
-    Teazy = lib
-    genv[CFG.TeazyGlobal] = Teazy
-end
 
 local function removeTab(windowObject, name)
     if not windowObject or type(windowObject.Tabs) ~= "table" then return end
@@ -482,7 +1743,12 @@ local espMonsters = {}
 local espClock = CFG.EspRefreshInterval
 local espGuardClock = CFG.EspGuardInterval
 
--- Cleanup от прошлых версий: Drawing-квадраты и линии больше не используются.
+local genv = getgenv and getgenv() or _G
+local RT = genv.__monkey_esp_runtime
+if type(RT) ~= "table" then
+    RT = {}
+    genv.__monkey_esp_runtime = RT
+end
 RT.espDrawObjects = RT.espDrawObjects or {}
 RT.clearEspDrawObjects = function()
     for player, object in pairs(RT.espDrawObjects) do
@@ -498,7 +1764,6 @@ RT.clearEspDrawObjects = function()
 end
 RT.drawEspBoxes = function() end
 
--- Show Hitboxes удалён. Оставлен только cleanup старых Drawing-линий от прошлых загрузок.
 RT.clearHitboxDrawObjects = function()
     for _, lines in pairs(RT.hitboxDrawObjects or {}) do
         for _, line in ipairs(lines) do pcall(function() line:Remove() end) end
@@ -714,7 +1979,6 @@ applyHighlight = function(item, character, color)
         end
         if not adorner.AlwaysOnTop then adorner.AlwaysOnTop = true end
         if adorner.ZIndex ~= CFG.AdornmentZIndex then adorner.ZIndex = CFG.AdornmentZIndex end
-        -- BoxHandleAdornment оставлен как служебный/legacy guard, визуал даёт Highlight.
         if adorner.Visible then adorner.Visible = false end
     end
 end
@@ -803,7 +2067,6 @@ end
 
 local function isForeignMonsterHighlight(object, monsterCharacters)
     if not object or not object:IsA("Highlight") or isOwnHighlight(object) then return false end
-    -- GUI Stunned / служебные GUI-подсветки не должны конфликтовать с нашим ESP.
     if object.Name == "MonsterStunned" or object.Name == "GhostMonsterGlow" then return false end
     local adornee = object.Adornee
     for character in pairs(monsterCharacters) do
@@ -852,8 +2115,6 @@ local function guardMonsterHighlights(monsterCharacters)
         if not nextSuppressed[object] then releaseSuppressedHighlight(object) end
     end
 
-    -- Игра часто перезаписывает/выключает подсветки (особенно Stunned).
-    -- Держим наши Highlight'ы всегда включёнными для активных целей.
     for player in pairs(espActive) do
         local entry = espCache[player]
         if entry and entry.item and entry.character and entry.character.Parent then
@@ -877,7 +2138,7 @@ end
 local function onHighlightDescendantAdded(object)
     if not next(espMonsters) then return end
     if not object or not object:IsA("Highlight") then return end
-    if object.Name == "MonsterStunned" then return end -- GUI Stunned не трогаем
+    if object.Name == "MonsterStunned" then return end
     if not isForeignMonsterHighlight(object, espMonsters) then return end
     suppressHighlight(object)
 end
@@ -1046,7 +2307,6 @@ local function isMonsterActive(character)
     if localPlayer:GetAttribute(CFG.StatusAttribute) == CFG.StatusMonster then return true end
     local role = roleOf(localPlayer, character)
     if role == CFG.RoleMonster then return true end
-    -- Во время трансформации статус может лагать; body/атрибуты трансформации на локальном персонаже.
     if character then
         local body = character:GetAttribute(CFG.BodyAttribute)
         if body and CFG.MonsterBodies[body] then return true end
@@ -1062,7 +2322,6 @@ local function driveNoStun()
     if not S.noStun then return end
     local character = localPlayer.Character
     if not character or not isMonsterActive(character) then return end
-    -- Не даём стану/трансформации блокировать управление при выбранном монстре.
     clearStunAttributes(character)
     clearStunAttributes(localPlayer)
     local root = character:FindFirstChild(CFG.RootPartName)
@@ -1556,7 +2815,6 @@ end
 
 local function escapeNeedDefault()
     local dictionary = getKillDictionary()
-    -- 159893-159898: Struggle.Need = {[2]=12, [1]=18} (two arms, one arm)
     local struggle = type(dictionary) == "table" and dictionary.Struggle or nil
     local need = struggle and struggle.Need
     local arms = currentArms() or 2
@@ -1572,7 +2830,6 @@ RT.escapeRhythm = function()
     local dictionary = getKillDictionary()
     local struggle = type(dictionary) == "table" and dictionary.Struggle or nil
     local mash = type(struggle) == "table" and struggle.Mash or nil
-    -- 159920-159927: ServerRhythm {On, FastGap=0.2, Spread=0.01, MaxGap=0.5, Window=20}
     local rhythm = type(mash) == "table" and mash.ServerRhythm or nil
     local on = type(rhythm) == "table" and rhythm.On == true
     if on then
@@ -1580,7 +2837,6 @@ RT.escapeRhythm = function()
             tonumber(rhythm.Spread) or CFG.EscapeRhythmSpread,
             tonumber(rhythm.MaxGap) or 0.5
     end
-    -- Fallback: Tap[arms] из Mash или дефолт.
     local arms = currentArms() or 2
     local tap = type(mash) == "table" and mash.Tap
     local gap = type(tap) == "table" and (tonumber(tap[arms]) or tonumber(tap[2]) or tonumber(tap[1])) or nil
@@ -1593,7 +2849,6 @@ local function escapeTapInterval(_need)
     gap = tonumber(gap) or CFG.EscapeRhythmGap
     spread = math.max(tonumber(spread) or 0, 0)
     maxGap = math.max(tonumber(maxGap) or gap, gap)
-    -- Держим ритм в FastGap..MaxGap, без нулевого/отрицательного интервала.
     return math.clamp(gap - spread, 0.01, maxGap)
 end
 
@@ -1616,8 +2871,6 @@ local function sendStruggle(stamp)
 end
 
 local function fireEscapeBurst(need)
-    -- Клиентский контракт (0030.lua:985-990, decompiled 127648-127659): {Kind="Struggle", T=os.clock()}.
-    -- Только это поле подтверждено в client payload.
     local target = math.clamp(
         math.ceil(tonumber(need) or escapeNeedDefault()),
         1,
@@ -1634,7 +2887,6 @@ local function fireEscapeBurst(need)
     end
     RT.escapeFired = RT.escapeFired + count
     if RT.escapeFired > CFG.EscapeTopUpCap then
-        -- Держим счётчик в разумных пределах, но продолжаем слать, пока Held.
         RT.escapeFired = CFG.EscapeBurstCap
     end
     RT.escapeLastTapAt = now
@@ -1680,7 +2932,6 @@ local function bindKillEvent(remote)
             if type(payload.Fill) == "number" then RT.escapeFill = payload.Fill end
             local need = tonumber(payload.Need)
             if need then RT.escapeNeed = need end
-            -- Mash обновляет Fill/Need; продолжаем добивать, пока Held.
             local character = localPlayer.Character
             if character and character:GetAttribute(CFG.HeldAttribute) == true then
                 noteHeld(RT.escapeNeed)
@@ -1800,7 +3051,6 @@ local function driveAutoCoin(delta)
                 spot = coin.Position
                 coinSpots[coin] = spot
             else
-                -- 0046.lua: монеты могут спавниться/анимироваться; берём актуальную позицию.
                 spot = coin.Position
                 coinSpots[coin] = spot
             end
@@ -1825,7 +3075,6 @@ local function driveAutoCoin(delta)
         end)
         return
     end
-    -- Моментальный сбор: телепорт к монете (серверная валидация не подтверждена по дампу клиента).
     pcall(function()
         root.CFrame = CFrame.new(spot + Vector3.new(0, CFG.CoinTeleportLift, 0))
         root.AssemblyLinearVelocity = Vector3.zero
@@ -1916,12 +3165,9 @@ local function applyGrabAuraRange()
     end
     local dictionary = getKillDictionary()
     if type(dictionary) ~= "table" then return end
-    -- Client-side: расширяем локальные проверки. Payload Grab не меняем.
-    -- Server-side валидация/LOS по дампу не подтверждена.
     overrideField(dictionary, "GrabRange", CFG.GrabAuraRange, "grabAura")
     overrideField(dictionary, "GrabHeight", CFG.GrabAuraHeight, "grabAura")
     overrideField(dictionary, "GrabCone", CFG.GrabAuraCone, "grabAura")
-    -- GrabWalls/GrabMissFree: локальные поля словаря; серверная проверка неизвестна.
     overrideField(dictionary, "GrabWalls", { On = false, Heights = {} }, "grabAura")
     overrideField(dictionary, "GrabMissFree", true, "grabAura")
 end
@@ -1948,7 +3194,6 @@ local function findGrabTarget(root, range, height)
             end
         end
     end
-    -- decompiled_.lua:130596: в список целей клиента входит и GillaDummy.
     for _, dummy in ipairs(CollectionService:GetTagged(CFG.DummyTag)) do
         local part = dummy:IsA("BasePart") and dummy
             or (dummy:IsA("Model")
@@ -1959,11 +3204,6 @@ local function findGrabTarget(root, range, height)
     return best, bestDistance
 end
 
--- decompiled_.lua:126823-126853 / 0030.lua:154-202: SendGrab не имеет поля цели.
--- Аргументы строго те же: {Kind="Grab"} либо {Kind="Grab",Press=true,Dir=<camera ray>}.
--- Dir берётся из CurrentCamera: ScreenPointToRay(tap.X, tap.Y).Direction.Unit.
--- Аура проецирует цель в экран и передаёт эту точку как tap — пакет остаётся тем же,
--- но направление указывает на цель даже за спиной.
 RT.grabDirection = function(root, target)
     local camera = workspace.CurrentCamera
     if not camera then return root.CFrame.LookVector end
@@ -2051,8 +3291,6 @@ local function fireGrab(root, target)
 
     aimGrabAtTarget(root, target)
 
-    -- decompiled_.lua:126827-126853: без словаря шлём {Kind="Grab"}, со словарём {Kind="Grab",Press=true}
-    -- и Dir только если Aim.On и камера есть. Никаких target/LOS-полей и поворота root.
     local polish = RT.getMonsterPolishDictionary()
     local camera = workspace.CurrentCamera
     local payload
@@ -2247,7 +3485,7 @@ end
 
 RT.autoKillAllClock = 0
 RT.autoKillAllBusy = false
-local findNearestAliveMonkey -- forward; defined below
+local findNearestAliveMonkey
 
 local function driveAutoKillAll(delta)
     if not S.autoKillAll then return end
@@ -2344,7 +3582,6 @@ local function driveGrabAura(delta)
         RT.grabAccepted = true
         return
     end
-    -- ACK не должен навсегда глушить ауру: фактическое удержание держит GillaHold.
     RT.grabAccepted = false
 
     applyGrabAuraRange()
@@ -2365,7 +3602,6 @@ local function driveGrabAura(delta)
 
     if not target then return end
 
-    -- Новая цель за спиной: сразу шлём Look, не дожидаясь SendRate из CharacterDictionary.
     if target ~= RT.grabLastTarget then
         RT.grabLastTarget = target
         RT.grabAimClock = math.huge
@@ -2462,7 +3698,6 @@ end
 
 local function getWiresRemote()
     if wiresRemote and wiresRemote.Parent then return wiresRemote end
-    -- 0168.lua:997-999: одиночные провода идут через ReplicatedClasses.Wires.WiresRemote.
     wiresRemote = getRemote(CFG.WiresFolderName, CFG.WiresRemoteName)
     return wiresRemote
 end
@@ -2779,20 +4014,12 @@ local function buildTaskQueue(model, modelType, payload)
         local doneHits = tonumber(type(state) == "table" and state.Hits or nil) or 0
         hits = math.max(0, hits - doneHits)
         local delay = math.max(rowValue(dictionary, "PressureGauge", "HitCooldown", CFG.TasksGaugeDelay), CFG.TasksGaugeDelay)
-        -- 0121.lua:133 шлёт {At=workspace:GetServerTimeNow()} только при клике в окне.
-        -- 0122.lua: Position(Start,Period,At) = пинг-понг 0..1; сервер сверяет At с окном/Lag.
-        -- Очередь по одному: после каждого State пересчитываем Period/Start/Hits.
         local runtime = taskRuntime()
         runtime.WaitForState = hits > 0
         if hits > 0 then
             queueTaskInput({ [CFG.TaskGaugeKey] = 0 }, delay, CFG.TaskGaugeDynamic)
         end
     elseif string.find(kind, "Lever", 1, true) or string.find(name, "Lever", 1, true) then
-        -- 0120.lua:175-189: Pull() шлёт {Pull=true}, ограничен MaxCps, P += Push (clamp 0..1).
-        -- 124890-124923: LeverPull Push=0.04, MaxCps=12, Throw=140, Back=0.08, Snap=0.12.
-        -- Прежний фикс слал 1 pull и ждал State; при пропуске/дёргании получался "залип".
-        -- Теперь ставим очередь pull'ов до завершения с учётом текущего P, а WaitForState
-        -- снимаем по любому State-ответу и переоцениваем прогресс.
         local push = math.max(0.01, rowValue(dictionary, "LeverPull", "Push", 0.04))
         local maxCps = math.max(1, rowValue(dictionary, "LeverPull", "MaxCps", 12))
         local delay = math.max(CFG.TasksLeverDelay, 1 / maxCps)
@@ -2802,7 +4029,7 @@ local function buildTaskQueue(model, modelType, payload)
             and (state.Locked == true or state.Done == true or state.Complete == true or state.Solved == true)
         if not locked and progress < 1 then
             local remaining = math.ceil((1 - progress) / push)
-            remaining = math.clamp(remaining + 2, 1, 60) -- небольшой запас на отбрасывание/латентность
+            remaining = math.clamp(remaining + 2, 1, 60)
             for _ = 1, remaining do
                 queueTaskInput({ [CFG.TaskLeverKey] = true }, delay)
             end
@@ -2857,8 +4084,6 @@ buildWiresQueue = function(payload, mode)
     end
     local function queuePair(left, right)
         if isTaskMode then
-            -- decompiled_.lua:94489-94497 + 133157-133166:
-            -- WiresTaskClientClass.Send(L, R) -> TasksRemote:FireServer({Kind="Input", Data={L=L, R=R}})
             queueTask({
                 [CFG.TasksKindKey] = CFG.TasksInputKind,
                 [CFG.TasksDataKey] = { L = left, R = right },
@@ -2955,7 +4180,6 @@ local function bindTaskEvents()
                 local leverDone = st and tonumber(st.P) ~= nil and tonumber(st.P) >= 1
                 if done or leverDone then
                     runtime.WaitForState = false
-                    -- не очищаем принудительно: сервер пришлёт Close/Completed; просто перестраиваемся.
                     reconcileTaskQueue()
                 elseif runtime.WaitForState then
                     runtime.WaitForState = false
@@ -2975,7 +4199,6 @@ local function bindTaskEvents()
                 (payload.Model == nil or payload.Model == openTaskModel) then
                 if kind == "Completed" and payload.Model then doneModels[payload.Model] = true end
                 if kind == "Close" and payload.Model and not doneModels[payload.Model] then
-                -- Close без Completed: выкинуло/прервано (в т.ч. схватили). Не помечаем done.
                 abandonCurrentTask("close")
             else
                 clearTaskQueue()
@@ -2997,7 +4220,6 @@ local function bindTaskEvents()
             elseif kind == "Solved" or kind == "Completed" or kind == "Done" then
                 clearTaskQueue()
             elseif kind == "Closed" or kind == "Close" then
-                -- Close без явного solved: отпускаем, не помечаем done.
                 abandonCurrentTask("wires-close")
             end
         end)
@@ -3126,10 +4348,6 @@ RT.driveValveTask = function()
         rowValue(dictionary, "ValveTask", "Send", CFG.TasksValveSendInterval))
         or CFG.TasksValveSendInterval)
 
-    -- 0126.lua:383-392 и decompiled_.lua:89924-89928: Ctx.Send({Turned=...}) ->
-    -- TasksRemote:FireServer({Kind="Input",Data={Turned=...}}).
-    -- 0336.lua:182: Rotations=8, значит Target=2π*8. Первый пакет несёт всё значение сразу,
-    -- без client-side MaxStep из 0126.lua:89716.
     if RT.valveBurstSent ~= target then
         RT.valveBurstSent = target
         RT.valveBurstAt = now
@@ -3146,7 +4364,6 @@ RT.driveValveTask = function()
         return
     end
 
-    -- Если сервер всё же принимает только приращения, добираем шагами MaxStep.
     if not RT.valveFallback then
         if now - (RT.valveBurstAt or now) < math.max(0.5, sendInterval * 3) then return end
         RT.valveFallback = true
@@ -3212,8 +4429,6 @@ local function gaugeSweetCenter()
     local gui = localPlayer:FindFirstChild("PlayerGui")
     local object = nil
     if type(path) == "table" and gui then
-        -- 0336.lua:156: путь SweetSpot относителен к Frame таска (Tasks.*.Bottom.Frame.SweetSpot).
-        -- Ищем по иерархии, начиная с любого GuiObject в PlayerGui, не только прямого ребёнка.
         local function findByPath(root)
             local node = root
             for _, name in ipairs(path) do
@@ -3233,7 +4448,6 @@ local function gaugeSweetCenter()
         end
     end
     if object and object:IsA("GuiObject") then
-        -- SweetSpot — зелёная зона; середину берём из Position + половины Size.
         local left = tonumber(object.Position.X.Scale)
         local width = tonumber(object.Size.X.Scale) or 0
         if left then
@@ -3252,7 +4466,6 @@ local function nextGaugeAt(serverNow)
         or rowValue(dictionary, "PressureGauge", "Period", 1.2), 0.05)
     local green = rowValue(dictionary, "PressureGauge", "Green", CFG.PressureGreen)
     local grace = rowValue(dictionary, "PressureGauge", "Grace", CFG.PressureGrace)
-    -- 0336.lua:156 и 0121.lua:200: центр берём из SweetSpot на GUI, а не фиксируем 0.5.
     local center = gaugeSweetCenter()
     local lo = math.clamp(center - green / 2 - grace, 0.02, 0.98)
     local hi = math.clamp(center + green / 2 + grace, 0.02, 0.98)
@@ -3323,14 +4536,12 @@ local function sendQueuedTasks()
     local delay = tonumber(entry.Delay) or CFG.TasksWireDelay
     local dynamic = entry.Dynamic
     local target = remote
-    -- 0168.lua:992-999: SkillCheck -> RoundRemote, Connect -> WiresRemote.
     if targetName == "round" then target = round
     elseif targetName == "solo" then target = wires end
     if not target or type(payload) ~= "table" then
         table.remove(taskQueue, taskQueueIndex)
         return
     end
-    -- Если монстр схватил, не отправляем инпуты таска.
     local character = localPlayer.Character
     local held = character and character:GetAttribute(CFG.HeldAttribute) == true
         or localPlayer:GetAttribute(CFG.HeldAttribute) == true
@@ -3364,7 +4575,6 @@ local function sendQueuedTasks()
         local pos = gaugePos(serverNow)
         local inWindow = pos >= lo and pos <= hi
         if not inWindow then
-            -- 0122.lua: ping-pong 0..1. Ждём ближайшее пересечение окна.
             local base = math.max(serverNow + 0.01, gaugeLastAt + math.max(
                 rowValue(dictionary, "PressureGauge", "HitCooldown", CFG.TasksGaugeDelay), CFG.TasksGaugeDelay))
             local best = nil
@@ -3387,7 +4597,6 @@ local function sendQueuedTasks()
             nextTaskSendAt = os.clock() + math.clamp(wait, 0.02, 2)
             return
         end
-        -- 0121.lua:133: Send({At=workspace:GetServerTimeNow()}) при клике в окне.
         payload.Data[CFG.TaskGaugeKey] = serverNow
         gaugeLastAt = serverNow
         delay = math.max(delay, rowValue(dictionary, "PressureGauge", "HitCooldown", CFG.TasksGaugeDelay))
@@ -3416,13 +4625,11 @@ local function driveInstantTasks(delta)
     local held = character and character:GetAttribute(CFG.HeldAttribute) == true
         or localPlayer:GetAttribute(CFG.HeldAttribute) == true
     if held then
-        -- Монстр схватил: выкидывает из таска. Не помечаем выполненным, просто отпускаем.
         if openTaskModel or runtime.Mode ~= nil or #taskQueue > 0 then
             abandonCurrentTask("held")
         end
         return
     end
-    -- Таймаут ожидания State (lever/pressure/wires): если сервер не ответил, не зависаем.
     if runtime.WaitForState then
         runtime.WaitStateSince = runtime.WaitStateSince or now
         if now - runtime.WaitStateSince >= CFG.TasksStateWaitTimeout then
@@ -3455,7 +4662,6 @@ local function driveInstantTasks(delta)
 
     local runtimeTasks = taskRuntime()
     if runtimeTasks.WaitForState then
-        -- Ждём серверный State (lever/pressure), иначе пачка инпутов глючит.
     elseif #taskQueue > 0 and taskClock >= CFG.TasksInterval then
         taskClock = 0
         sendQueuedTasks()
@@ -3464,7 +4670,6 @@ local function driveInstantTasks(delta)
     RT.driveCrankTask()
 
     if openTaskModel or runtime.Mode ~= nil then
-        -- Ждём завершения текущего таска; держим позицию у таска, не переключаемся.
         local keepPos = RT.currentTaskPosition
         if typeof(keepPos) ~= "Vector3" and openTaskModel and openTaskModel.Parent then
             local prompt = nil
@@ -3524,7 +4729,6 @@ local function driveInstantTasks(delta)
     if bestPrompt and now - (promptLast[bestPrompt] or 0) >= CFG.TasksPromptCooldown then
         promptLast[bestPrompt] = now
         taskPromptPending[bestModel] = now
-        -- По запросу: телепортируемся прямо к таску, ждём выполнения, потом следующий.
         if bestPosition then
             RT.currentTaskPosition = bestPosition
             teleportToTask(bestPosition)
@@ -3973,9 +5177,6 @@ RT.driveAutoPistol = function(delta)
     local root = character and character:FindFirstChild(CFG.RootPartName)
     if not root then return end
 
-    -- 0117.lua:640-661: ближайший GillaWeaponPickup берётся по GetPivot().Position.
-    -- decompiled_.lua:63452-63454: промпт висит на PrimaryPart; в живой карте PrimaryPart может быть nil,
-    -- поэтому дополнительно ищем ProximityPrompt внутри модели. Дистанцию не проверяем и не телепортируем.
     local now = os.clock()
     local bestModel = nil
     local bestPrompt = nil
@@ -4032,3 +5233,4 @@ STATE.connect(RunService.Heartbeat, function(delta)
     if RT.driveAutoWinRound then RT.driveAutoWinRound(delta) end
 end)
 draw()
+end)()
