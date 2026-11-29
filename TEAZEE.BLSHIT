@@ -1608,8 +1608,6 @@ S.autoToken = false
 S.autoPistol = false
 S.unlockCamera = false
 S.autoWinRound = false
-S.showHitboxes = nil
-S.freezeAntiClip = nil
 
 local function removeTab(windowObject, name)
     if not windowObject or type(windowObject.Tabs) ~= "table" then return end
