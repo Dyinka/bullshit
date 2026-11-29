@@ -5,6 +5,7 @@ local CFG = {
     MainTabName = "Main",
     GameId = 10777305926,
 
+
     LabelEsp = "Esp",
     LabelMonster = "Monster",
     LabelMonkey = "Monkey",
@@ -14,15 +15,15 @@ local CFG = {
     ToggleGhost = "Show ghosts",
     ToggleEscape = "Instant escape",
     ToggleClimb = "Infinite climb",
-    ToggleStamina = "Instant stamina",
+    ToggleStamina = "Infinite stamina",
     ToggleAutoCoin = "Auto farm coins",
     ToggleGrabAura = "Grab aura",
     ToggleAutoGrab = "Auto grab",
     ToggleAutoBite = "Auto bite",
     ToggleNoStun = "No stun",
     ToggleMonsterSpeed = "Speed boost",
-    ToggleLibless = "Monkey libless bypass",
-    ToggleAutoToken = "Auto monkey token",
+    ToggleLibless = "Libless bypass",
+    ToggleAutoToken = "Auto token",
 
     HighlightFillTransparency = 0.55,
     HighlightOutlineTransparency = 0,
