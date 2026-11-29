@@ -1,7 +1,3 @@
--- MonkeyESP.lua — панель обезьян/монстра через TeazyGui.lua, вкладка Monkey
--- Визуал ESP — 3D Highlight (Fill+Outline, AlwaysOnTop). Без экранных квадратов.
--- BoxHandleAdornment оставлен служебным невидимым guard-объектом.
-
 local CFG = {
     TeazyFile = "TeazyGui.lua",
     TeazyGlobal = "__teazy_lib",
