@@ -1,4 +1,3 @@
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -63,6 +62,12 @@ local AutoTapX2 = {
     LastBountyAction = nil,
     LastBountyError = nil,
     BountyClaims = 0,
+
+    AntiAfk = false,
+    AntiAfkToggle = nil,
+    AntiAfkStatus = nil,
+    LastAntiAfk = nil,
+    _antiAfkConn = nil,
 
     AutoFarm = false,
     FarmToggle = nil,
@@ -1768,6 +1773,35 @@ function AutoTapX2.IsCorrectPlace(placeId)
     return (tonumber(placeId) or game.PlaceId) == AutoTapX2.PlaceId
 end
 
+function AutoTapX2.SetAntiAfk(enabled)
+    AutoTapX2.AntiAfk = enabled and true or false
+    if AutoTapX2._antiAfkConn then
+        pcall(function() AutoTapX2._antiAfkConn:Disconnect() end)
+        AutoTapX2._antiAfkConn = nil
+    end
+    if not AutoTapX2.AntiAfk then
+        AutoTapX2.LastAntiAfk = "off"
+        return
+    end
+    local lp = Players.LocalPlayer
+    if not lp then
+        AutoTapX2.LastAntiAfk = "no player"
+        return
+    end
+    local vu = nil
+    pcall(function() vu = game:GetService("VirtualUser") end)
+    AutoTapX2._antiAfkConn = lp.Idled:Connect(function()
+        pcall(function()
+            if vu then
+                vu:CaptureController()
+                vu:ClickButton2(Vector2.new())
+            end
+        end)
+        AutoTapX2.LastAntiAfk = os.date("%H:%M:%S")
+    end)
+    AutoTapX2.LastAntiAfk = "on"
+end
+
 function AutoTapX2.Attach(ctx)
     ctx = type(ctx) == "table" and ctx or {}
 
@@ -1825,6 +1859,7 @@ function AutoTapX2.Attach(ctx)
 
     local trainToggle = tab:Toggle("Auto Train", false, function(enabled)
         AutoTapX2.AutoTrain = enabled and true or false
+        AutoTapX2.Enabled = enabled and true or false
         if enabled then AutoTapX2.EnsureLoop() else AutoTapX2._stopIfIdle() end
     end)
     local trainStatus = nil
@@ -1834,12 +1869,6 @@ function AutoTapX2.Attach(ctx)
         if enabled then AutoTapX2.EnsureLoop() else AutoTapX2._stopIfIdle() end
     end)
     local bountyStatus = nil
-
-    local toggle = tab:Toggle("Auto Tap (x2)", false, function(enabled)
-        AutoTapX2.Enabled = enabled and true or false
-        if enabled then AutoTapX2.EnsureLoop() else AutoTapX2._stopIfIdle() end
-    end)
-    local status = nil
 
     local gunToggle = tab:Toggle("Auto Buy & Equip Gun", false, function(enabled)
         AutoTapX2.AutoBuyGun = enabled and true or false
@@ -1878,6 +1907,11 @@ function AutoTapX2.Attach(ctx)
         end
     end)
 
+    local antiAfkToggle = tab:Toggle("Anti AFK", false, function(enabled)
+        AutoTapX2.SetAntiAfk(enabled)
+    end)
+    local antiAfkStatus = nil
+
     tab:Label("Utility")
 
     local sellToggle = tab:Toggle("Auto Sell", false, function(enabled)
@@ -1903,8 +1937,6 @@ function AutoTapX2.Attach(ctx)
         AutoTapX2.SellMutations = out
     end)
 
-    AutoTapX2.Toggle = toggle
-    AutoTapX2.StatusLabel = status
     AutoTapX2.FenceToggle = fenceToggle
     AutoTapX2.FenceStatus = fenceStatus
     AutoTapX2.MannequinToggle = mannequinToggle
@@ -1924,6 +1956,8 @@ function AutoTapX2.Attach(ctx)
     AutoTapX2.SellToggle = sellToggle
     AutoTapX2.SellStatus = sellStatus
     AutoTapX2.IndexToggle = indexToggle
+    AutoTapX2.AntiAfkToggle = antiAfkToggle
+    AutoTapX2.AntiAfkStatus = antiAfkStatus
     AutoTapX2.Window = window
     AutoTapX2.Tab = tab
 
@@ -1946,13 +1980,11 @@ function AutoTapX2.Attach(ctx)
         end
     end)
 
-    if ctx.autoStart ~= false then
-        toggle:Set(true)
-        AutoTapX2.Enabled = true
+    if ctx.autoStart == true then
         AutoTapX2.EnsureLoop()
     end
 
-    return { Window = window, Tab = tab, Toggle = toggle, Status = status }
+    return { Window = window, Tab = tab }
 end
 
 setmetatable(AutoTapX2, {
