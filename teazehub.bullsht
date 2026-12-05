@@ -1,0 +1,2135 @@
+
+local Teazy = { Windows = {} }
+
+local G = {
+    Zero = 0,
+    One = 1,
+    Half = 0.5,
+}
+
+local TOKENS = {
+    WindowWidth = 560,
+    WindowHeight = 340,
+    WindowRadius = 6,
+    HeaderHeight = 40,
+    TabRailWidth = 145,
+    Padding = 8,
+    TitleOffset = 10,
+    StrokeThickness = 1,
+    StrokeTransparency = 0.45,
+    ButtonSize = 32,
+    TitleSize = 14,
+    SectionTitleSize = 16,
+    SectionTitleHeight = 24,
+    LabelSize = 13,
+    DisplayOrder = 3,
+    NameSaltMin = 10000,
+    NameSaltMax = 99999,
+    FloatingButtonSize = 48,
+    FloatingButtonMargin = 12,
+    FloatingButtonRadius = 8,
+    FloatingButtonZIndex = 999,
+    FloatingIconScale = 0.92,
+    FloatingIconOffsetX = 1,
+    FloatingIconOffsetY = 0,
+    TabHeight = 32,
+    TabPadding = 6,
+    TabRailPadding = 10,
+    TabLineHeight = 2,
+    TabTitleSize = 13,
+    ControlHeight = 32,
+    ToggleButtonHeight = 28,
+    TogglePadX = 24,
+    ToggleMinWidth = 64,
+    ToggleBrickGap = 6,
+    LabelHeight = 18,
+    ControlGap = 8,
+    InnerGap = 6,
+    ControlPadding = 10,
+    SliderTrackHeight = 4,
+    SliderHitHeight = 18,
+    SliderHandleSize = 13,
+    DropdownOptionHeight = 26,
+    DropdownMaxVisible = 5,
+    DropdownMinWidth = 120,
+    FloatingButtonImage = "rbxassetid://15625932039",
+    FloatingAnimation = 0.22,
+    FloatingPressScale = 0.94,
+    WindowClosedScale = 0.95,
+    DragThreshold = 4,
+    VisibilityKey = Enum.KeyCode.K,
+    CursorBehavior = Enum.MouseBehavior.Default,
+    CursorIconEnabled = true,
+    ControlRadius = 4,
+    SmallRadius = 4,
+    DescSize = 12,
+}
+
+local COLORS = {
+    Window = Color3.fromRGB(30, 30, 30),
+    Header = Color3.fromRGB(24, 24, 24),
+    TabRail = Color3.fromRGB(24, 24, 24),
+    Control = Color3.fromRGB(24, 24, 24),
+    ControlBg = Color3.fromRGB(24, 24, 24),
+    DropdownBg = Color3.fromRGB(22, 22, 22),
+    DropdownItem = Color3.fromRGB(28, 28, 28),
+    ToggleOff = Color3.fromRGB(24, 24, 24),
+    ToggleOn = Color3.fromRGB(68, 68, 68),
+    Text = Color3.fromRGB(255, 255, 255),
+    MutedText = Color3.fromRGB(165, 165, 165),
+    Button = Color3.fromRGB(200, 200, 200),
+    Hover = Color3.fromRGB(255, 255, 255),
+    Outline = Color3.fromRGB(70, 70, 70),
+    TrackBg = Color3.fromRGB(48, 48, 48),
+    Accent = Color3.fromRGB(145, 145, 145),
+}
+
+pcall(function()
+    if setthreadidentity then setthreadidentity(8) end
+end)
+pcall(function()
+    if setidentity then setidentity(8) end
+end)
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local TextService = game:GetService("TextService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local function tween(object, props, duration)
+    local played
+    pcall(function()
+        local animation = TweenService:Create(
+            object,
+            TweenInfo.new(duration or TOKENS.FloatingAnimation, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+            props
+        )
+        animation:Play()
+        played = animation
+    end)
+    return played
+end
+
+local function new(className, props, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(props or {}) do
+        object[key] = value
+    end
+    if parent then object.Parent = parent end
+    return object
+end
+
+local function squircle(object, radius)
+    return new("UICorner", { CornerRadius = UDim.new(G.Zero, radius) }, object)
+end
+
+local function outline(object, transparency)
+    return new("UIStroke", {
+        Color = COLORS.Outline,
+        Thickness = TOKENS.StrokeThickness,
+        Transparency = transparency or TOKENS.StrokeTransparency,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        LineJoinMode = Enum.LineJoinMode.Round,
+    }, object)
+end
+
+local function clampPosition(position, gui, frame)
+    local viewport = gui.AbsoluteSize
+    local size = frame.AbsoluteSize
+    if viewport.X <= G.Zero or viewport.Y <= G.Zero then return position end
+    local anchorPoint = frame.AnchorPoint
+    local scaleX = position.X.Scale
+    local scaleY = position.Y.Scale
+    local originX = scaleX * viewport.X + position.X.Offset
+    local originY = scaleY * viewport.Y + position.Y.Offset
+    local left = originX - anchorPoint.X * size.X
+    local top = originY - anchorPoint.Y * size.Y
+    local maxLeft = math.max(G.Zero, viewport.X - size.X)
+    local maxTop = math.max(G.Zero, viewport.Y - size.Y)
+    local clampedLeft = math.clamp(left, G.Zero, maxLeft)
+    local clampedTop = math.clamp(top, G.Zero, maxTop)
+    local clampedOriginX = clampedLeft + anchorPoint.X * size.X
+    local clampedOriginY = clampedTop + anchorPoint.Y * size.Y
+    return UDim2.new(scaleX, clampedOriginX - scaleX * viewport.X, scaleY, clampedOriginY - scaleY * viewport.Y)
+end
+
+local CURSOR = {
+    Loop = nil,
+    SavedBehavior = nil,
+    SavedIcon = nil,
+}
+
+local function setMouseState(behavior, icon)
+    pcall(function()
+        UserInputService.MouseBehavior = behavior
+        UserInputService.MouseIconEnabled = icon
+    end)
+end
+
+local function anyVisibleWindow()
+    for _, item in ipairs(Teazy.Windows) do
+        if not item.Destroyed and type(item.IsVisible) == "function" and item.IsVisible() then
+            return true
+        end
+    end
+    return false
+end
+
+local function applyCursorMode()
+    if anyVisibleWindow() then
+        if CURSOR.SavedBehavior == nil then CURSOR.SavedBehavior = UserInputService.MouseBehavior end
+        if CURSOR.SavedIcon == nil then CURSOR.SavedIcon = UserInputService.MouseIconEnabled end
+        setMouseState(TOKENS.CursorBehavior, TOKENS.CursorIconEnabled)
+        if not CURSOR.Loop then
+            CURSOR.Loop = RunService.RenderStepped:Connect(function()
+                if anyVisibleWindow() then
+                    setMouseState(TOKENS.CursorBehavior, TOKENS.CursorIconEnabled)
+                end
+            end)
+        end
+        return
+    end
+
+    if CURSOR.Loop then
+        local loop = CURSOR.Loop
+        CURSOR.Loop = nil
+        pcall(function() loop:Disconnect() end)
+    end
+    if CURSOR.SavedBehavior ~= nil then
+        setMouseState(CURSOR.SavedBehavior, CURSOR.SavedIcon)
+        CURSOR.SavedBehavior = nil
+        CURSOR.SavedIcon = nil
+    end
+end
+
+function Teazy:CreateWindow(opts)
+    opts = opts or {}
+
+    local connections = {}
+    local function track(connection)
+        if connection then table.insert(connections, connection) end
+        return connection
+    end
+    local function disconnectAll()
+        for _, connection in ipairs(connections) do
+            pcall(function() connection:Disconnect() end)
+        end
+        table.clear(connections)
+    end
+
+    local localPlayer = Players.LocalPlayer
+    local playerGui = localPlayer and (localPlayer:FindFirstChild("PlayerGui") or localPlayer:WaitForChild("PlayerGui", 5)) or nil
+    local _, hiddenGui = pcall(function()
+        return typeof(gethui) == "function" and gethui() or nil
+    end)
+    local okCore, coreGui = pcall(function() return game:GetService("CoreGui") end)
+    local host = hiddenGui or (okCore and coreGui or nil) or playerGui
+    if not host then error("TeazyGui: no ScreenGui parent (CoreGui/PlayerGui unavailable)") end
+
+    local gui = new("ScreenGui", {
+        Name = "Teazy_" .. tostring(math.random(TOKENS.NameSaltMin, TOKENS.NameSaltMax)),
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = TOKENS.DisplayOrder,
+        ScreenInsets = Enum.ScreenInsets.None,
+        Enabled = true,
+    }, host)
+    pcall(function() gui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None end)
+
+    local floatingGui = new("ScreenGui", {
+        Name = "TeazyFloating_" .. tostring(math.random(TOKENS.NameSaltMin, TOKENS.NameSaltMax)),
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        DisplayOrder = TOKENS.DisplayOrder + G.One,
+        ScreenInsets = Enum.ScreenInsets.None,
+        Enabled = true,
+    }, host)
+    pcall(function() floatingGui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None end)
+
+    local frame = new("CanvasGroup", {
+        Name = "Window",
+        AnchorPoint = Vector2.new(G.Half, G.Half),
+        Position = UDim2.fromScale(G.Half, G.Half),
+        Size = UDim2.fromOffset(TOKENS.WindowWidth, TOKENS.WindowHeight),
+        BackgroundColor3 = COLORS.Window,
+        BorderSizePixel = G.Zero,
+        ClipsDescendants = true,
+        Visible = true,
+        BackgroundTransparency = G.Zero,
+        GroupTransparency = G.One,
+        Interactable = true,
+        Active = true,
+    }, gui)
+    squircle(frame, TOKENS.WindowRadius)
+    outline(frame, 0.35)
+    local windowScale = new("UIScale", { Scale = TOKENS.WindowClosedScale }, frame)
+
+
+    local header = new("Frame", {
+        Name = "Header",
+        Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.HeaderHeight),
+        BackgroundColor3 = COLORS.Header,
+        BorderSizePixel = G.Zero,
+        ClipsDescendants = true,
+        Active = true,
+    }, frame)
+
+    new("Frame", {
+        Name = "HeaderDivider",
+        Position = UDim2.fromOffset(G.Zero, TOKENS.HeaderHeight),
+        Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.StrokeThickness),
+        BackgroundColor3 = COLORS.Outline,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = G.Zero,
+        ZIndex = 5,
+    }, frame)
+
+    local title = new("TextLabel", {
+        Name = "Title",
+        Position = UDim2.fromOffset(TOKENS.Padding + TOKENS.TitleOffset, G.Zero),
+        Size = UDim2.new(
+            G.One,
+            -TOKENS.Padding - TOKENS.TitleOffset - TOKENS.ButtonSize - TOKENS.Padding,
+            G.One,
+            G.Zero
+        ),
+        BackgroundTransparency = G.One,
+        Text = tostring(opts.Title or "TEAZEE"),
+        TextColor3 = COLORS.Text,
+        Font = Enum.Font.GothamBold,
+        TextSize = TOKENS.TitleSize,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Active = false,
+    }, header)
+
+    local closeButton = new("TextButton", {
+        Name = "Close",
+        AnchorPoint = Vector2.new(G.One, G.Half),
+        Position = UDim2.new(G.One, -TOKENS.Padding, G.Half, G.Zero),
+        Size = UDim2.fromOffset(TOKENS.ButtonSize, TOKENS.ButtonSize),
+        BackgroundTransparency = G.One,
+        AutoButtonColor = false,
+        BorderSizePixel = G.Zero,
+        Text = "x",
+        TextColor3 = COLORS.Button,
+        Font = Enum.Font.GothamBold,
+        TextSize = TOKENS.TitleSize + 2,
+        Active = true,
+        Modal = false,
+    }, header)
+    track(closeButton.MouseEnter:Connect(function() closeButton.TextColor3 = COLORS.Hover end))
+    track(closeButton.MouseLeave:Connect(function() closeButton.TextColor3 = COLORS.Button end))
+
+    local bodyOffsetY = TOKENS.HeaderHeight + TOKENS.StrokeThickness
+
+    local tabRail = new("ScrollingFrame", {
+        Name = "TabRail",
+        Position = UDim2.fromOffset(G.Zero, bodyOffsetY),
+        Size = UDim2.new(G.Zero, TOKENS.TabRailWidth, G.One, -bodyOffsetY),
+        BackgroundColor3 = COLORS.TabRail,
+        BorderSizePixel = G.Zero,
+        ScrollBarThickness = 2,
+        ScrollBarImageColor3 = COLORS.Outline,
+        CanvasSize = UDim2.new(G.Zero, G.Zero, G.Zero, G.Zero),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ClipsDescendants = true,
+        Active = true,
+    }, frame)
+    new("UIListLayout", {
+        Padding = UDim.new(G.Zero, 4),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, tabRail)
+    new("UIPadding", {
+        PaddingTop = UDim.new(G.Zero, TOKENS.TabRailPadding),
+        PaddingBottom = UDim.new(G.Zero, TOKENS.TabRailPadding),
+        PaddingLeft = UDim.new(G.Zero, TOKENS.TabRailPadding),
+        PaddingRight = UDim.new(G.Zero, TOKENS.TabRailPadding),
+    }, tabRail)
+
+    new("Frame", {
+        Name = "RailDivider",
+        Position = UDim2.fromOffset(TOKENS.TabRailWidth, bodyOffsetY),
+        Size = UDim2.new(G.Zero, TOKENS.StrokeThickness, G.One, -bodyOffsetY),
+        BackgroundColor3 = COLORS.Outline,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = G.Zero,
+        ZIndex = 5,
+    }, frame)
+
+    local contentOffsetX = TOKENS.TabRailWidth + TOKENS.StrokeThickness
+
+    local content = new("Frame", {
+        Name = "Content",
+        Position = UDim2.fromOffset(contentOffsetX, bodyOffsetY),
+        Size = UDim2.new(G.One, -contentOffsetX, G.One, -bodyOffsetY),
+        BackgroundTransparency = G.One,
+        BorderSizePixel = G.Zero,
+        ClipsDescendants = true,
+        Active = true,
+    }, frame)
+
+    local bgImage = nil
+    local bgOverlay = nil
+    local function setBackgroundImage(imageId, transparency)
+        if type(imageId) == "table" then
+            imageId, transparency = transparency, nil
+        end
+        if bgImage then pcall(function() bgImage:Destroy() end) end
+        bgImage = nil
+        if bgOverlay then pcall(function() bgOverlay:Destroy() end) end
+        bgOverlay = nil
+        if type(imageId) ~= "string" or imageId == "" then return end
+        bgImage = Instance.new("ImageLabel")
+        bgImage.Name = "GameBg"
+        bgImage.Size = UDim2.fromScale(1, 1)
+        bgImage.BackgroundTransparency = 1
+        bgImage.Image = imageId
+        bgImage.ScaleType = Enum.ScaleType.Crop
+        bgImage.ImageTransparency = tonumber(transparency) or 0.35
+        bgImage.ZIndex = 0
+        bgImage.Parent = content
+        bgOverlay = Instance.new("Frame")
+        bgOverlay.Name = "BgOverlay"
+        bgOverlay.Size = UDim2.fromScale(1, 1)
+        bgOverlay.BackgroundColor3 = Color3.fromRGB(21, 21, 21)
+        bgOverlay.BackgroundTransparency = 0.35
+        bgOverlay.BorderSizePixel = 0
+        bgOverlay.ZIndex = 0
+        bgOverlay.Parent = content
+    end
+
+    local window = {
+        Gui = gui,
+        Frame = frame,
+        Header = header,
+        Title = title,
+        TabRail = tabRail,
+        Content = content,
+        Tabs = {},
+        ActiveTab = nil,
+        Dropdowns = {},
+        CloseOnly = true,
+        CloseButton = closeButton,
+    }
+    window.SetBackgroundImage = setBackgroundImage
+    table.insert(Teazy.Windows, window)
+
+    local visible = true
+    local destroyed = false
+    local openAnimation = nil
+    local scaleAnimation = nil
+    local windowDragging = false
+    local windowDragStart = nil
+    local windowStart = nil
+    local draggingFloating = false
+    local floatingDragStart = nil
+    local floatingButtonStart = nil
+    local floatingDragMoved = false
+
+    window.CloseDropdowns = function()
+        for _, dropdown in ipairs(window.Dropdowns) do
+            if dropdown.Close then pcall(dropdown.Close) end
+        end
+    end
+
+    local function setOpen(value)
+        if destroyed then return end
+        visible = value and true or false
+        if not visible then window.CloseDropdowns() end
+        if openAnimation then pcall(function() openAnimation:Cancel() end) end
+        if scaleAnimation then pcall(function() scaleAnimation:Cancel() end) end
+
+        if visible then
+            gui.Enabled = true
+            frame.Visible = true
+            frame.Position = clampPosition(frame.Position, gui, frame)
+            frame.Interactable = true
+            frame.Active = true
+            frame.GroupTransparency = G.One
+            windowScale.Scale = TOKENS.WindowClosedScale
+            openAnimation = tween(frame, { GroupTransparency = G.Zero }, TOKENS.FloatingAnimation)
+            scaleAnimation = tween(windowScale, { Scale = G.One }, TOKENS.FloatingAnimation)
+        else
+            openAnimation = tween(frame, { GroupTransparency = G.One }, TOKENS.FloatingAnimation)
+            scaleAnimation = tween(windowScale, { Scale = TOKENS.WindowClosedScale }, TOKENS.FloatingAnimation)
+            frame.Interactable = false
+            frame.Active = false
+            windowDragging = false
+            draggingFloating = false
+            task.delay(TOKENS.FloatingAnimation, function()
+                if not visible and not destroyed then
+                    gui.Enabled = false
+                    floatingGui.Enabled = true
+                    frame.Visible = false
+                    frame.GroupTransparency = G.Zero
+                    windowScale.Scale = G.One
+                end
+            end)
+        end
+
+        applyCursorMode()
+    end
+
+    window.Show = function() setOpen(true) end
+    window.Hide = function() setOpen(false) end
+    window.Toggle = function() setOpen(not visible) end
+    window.IsVisible = function() return visible end
+
+    function window:SelectTab(targetTab)
+        window.CloseDropdowns()
+        window.ActiveTab = targetTab
+        for _, item in ipairs(window.Tabs) do
+            local isSelected = (item == targetTab)
+            item.Page.Visible = isSelected
+            tween(item.Button, {
+                TextColor3 = isSelected and COLORS.Text or COLORS.MutedText,
+            }, TOKENS.FloatingAnimation)
+            tween(item.Line, {
+                Size = UDim2.new(G.Zero, isSelected and item.TargetLineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight)
+            }, TOKENS.FloatingAnimation)
+        end
+        if targetTab and targetTab.BackgroundImage and window.SetBackgroundImage then
+            pcall(function() window.SetBackgroundImage(targetTab.BackgroundImage, targetTab.BackgroundImageTransparency) end)
+        elseif window.SetBackgroundImage then
+            pcall(function() window.SetBackgroundImage(nil) end)
+        end
+    end
+
+    function window:CreateTab(name)
+        local tabName = tostring(name or "Tab")
+
+        local page = new("ScrollingFrame", {
+            Name = "Page_" .. tabName,
+            Size = UDim2.fromScale(G.One, G.One),
+            BackgroundTransparency = G.One,
+            BorderSizePixel = G.Zero,
+            ScrollBarThickness = 3,
+            ScrollBarImageColor3 = COLORS.Outline,
+            CanvasSize = UDim2.new(G.Zero, G.Zero, G.Zero, G.Zero),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            Visible = false,
+            Selectable = false,
+            Active = true,
+        }, content)
+        new("UIListLayout", {
+            Padding = UDim.new(G.Zero, TOKENS.ControlGap),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+        }, page)
+        new("UIPadding", {
+            PaddingTop = UDim.new(G.Zero, TOKENS.TabRailPadding),
+            PaddingBottom = UDim.new(G.Zero, TOKENS.TabRailPadding),
+            PaddingLeft = UDim.new(G.Zero, TOKENS.TabRailPadding + 2),
+            PaddingRight = UDim.new(G.Zero, TOKENS.TabRailPadding + 4),
+        }, page)
+
+        local tabButton = new("TextButton", {
+            Name = "Tab_" .. tabName,
+            Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.TabHeight),
+            BackgroundTransparency = G.One,
+            BorderSizePixel = G.Zero,
+            AutoButtonColor = false,
+            Active = true,
+            Modal = false,
+            Text = tabName,
+            TextColor3 = COLORS.MutedText,
+            Font = Enum.Font.GothamBold,
+            TextSize = TOKENS.TabTitleSize,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ClipsDescendants = true,
+        }, tabRail)
+        new("UIPadding", {
+            PaddingLeft = UDim.new(G.Zero, TOKENS.TabPadding),
+            PaddingRight = UDim.new(G.Zero, TOKENS.TabPadding),
+        }, tabButton)
+
+        local maxTextWidth = TOKENS.TabRailWidth - (TOKENS.TabRailPadding * 2) - (TOKENS.TabPadding * 2)
+        local measuredWidth = TextService:GetTextSize(
+            tabName,
+            TOKENS.TabTitleSize,
+            Enum.Font.GothamBold,
+            Vector2.new(1000, TOKENS.TabHeight)
+        ).X
+        local targetLineWidth = math.clamp(measuredWidth, 12, maxTextWidth)
+
+        local line = new("Frame", {
+            Name = "Line",
+            AnchorPoint = Vector2.new(G.Zero, G.One),
+            Position = UDim2.new(G.Zero, G.Zero, G.One, -4),
+            Size = UDim2.new(G.Zero, G.Zero, G.Zero, TOKENS.TabLineHeight),
+            BackgroundColor3 = COLORS.Text,
+            BorderSizePixel = G.Zero,
+            ZIndex = tabButton.ZIndex + G.One,
+        }, tabButton)
+        squircle(line, TOKENS.TabLineHeight)
+
+        local tab = {
+            Name = tabName,
+            Button = tabButton,
+            Page = page,
+            Content = page,
+            Line = line,
+            TargetLineWidth = targetLineWidth,
+        }
+        table.insert(window.Tabs, tab)
+
+        track(tabButton.MouseEnter:Connect(function()
+            tween(tabButton, { TextColor3 = COLORS.Text }, TOKENS.FloatingAnimation)
+            tween(line, { Size = UDim2.new(G.Zero, targetLineWidth, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+        end))
+        track(tabButton.MouseLeave:Connect(function()
+            if window.ActiveTab ~= tab then
+                tween(tabButton, { TextColor3 = COLORS.MutedText }, TOKENS.FloatingAnimation)
+                tween(line, { Size = UDim2.new(G.Zero, G.Zero, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+            end
+        end))
+        track(tabButton.MouseButton1Click:Connect(function()
+            window:SelectTab(tab)
+        end))
+
+        if #window.Tabs == 1 then
+            window:SelectTab(tab)
+        end
+
+        local currentBrickWall = nil
+        local function closeBrickWall()
+            currentBrickWall = nil
+        end
+
+        local function getBrickWall()
+            if currentBrickWall and currentBrickWall.Parent == page then
+                return currentBrickWall
+            end
+            local wall = new("Frame", {
+                Name = "ToggleBrickWall",
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.ToggleButtonHeight),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = G.One,
+                BorderSizePixel = G.Zero,
+            }, page)
+            new("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal,
+                Wraps = true,
+                HorizontalAlignment = Enum.HorizontalAlignment.Left,
+                VerticalAlignment = Enum.VerticalAlignment.Top,
+                Padding = UDim.new(G.Zero, TOKENS.ToggleBrickGap),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+            }, wall)
+            currentBrickWall = wall
+            return wall
+        end
+
+        local function row(height)
+            closeBrickWall()
+            return new("Frame", {
+                Size = UDim2.new(G.One, G.Zero, G.Zero, height or TOKENS.ControlHeight),
+                BackgroundTransparency = G.One,
+                BorderSizePixel = G.Zero,
+            }, page)
+        end
+
+        local function caption(parent, text, offset)
+            return new("TextLabel", {
+                Position = UDim2.fromOffset(G.Zero, G.Zero),
+                Size = UDim2.new(G.One, -(offset or G.Zero), G.Zero, TOKENS.LabelHeight),
+                BackgroundTransparency = G.One,
+                Text = tostring(text),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamMedium,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextYAlignment = Enum.TextYAlignment.Center,
+            }, parent)
+        end
+
+        local function control(object, height)
+            squircle(object, TOKENS.WindowRadius)
+            object.BackgroundColor3 = COLORS.Control
+            object.BackgroundTransparency = G.Zero
+            object.BorderSizePixel = G.Zero
+            object.Size = UDim2.new(G.One, G.Zero, G.Zero, height or TOKENS.ControlHeight)
+            return object
+        end
+
+        function tab:Label(text)
+            local parent = row(TOKENS.SectionTitleHeight)
+            local labelObj = new("TextLabel", {
+                Position = UDim2.fromOffset(G.Zero, 2),
+                Size = UDim2.new(G.One, G.Zero, G.One, -2),
+                BackgroundTransparency = G.One,
+                Text = tostring(text or ""),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = TOKENS.SectionTitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextYAlignment = Enum.TextYAlignment.Center,
+            }, parent)
+
+            local object = { Label = labelObj, Row = parent }
+            function object:Get() return labelObj.Text end
+            function object:Set(newText) labelObj.Text = tostring(newText or "") end
+            return object
+        end
+
+        function tab:Toggle(label, default, callback)
+            local wall = getBrickWall()
+            local textStr = tostring(label)
+
+            local textWidth = TextService:GetTextSize(
+                textStr,
+                TOKENS.LabelSize,
+                Enum.Font.GothamBold,
+                Vector2.new(400, TOKENS.ToggleButtonHeight)
+            ).X
+            local maxBrickWidth = TOKENS.WindowWidth - contentOffsetX - (TOKENS.TabRailPadding * 2) - 8
+            local brickWidth = math.clamp(textWidth + TOKENS.TogglePadX, TOKENS.ToggleMinWidth, maxBrickWidth)
+
+            local button = new("TextButton", {
+                Size = UDim2.fromOffset(brickWidth, TOKENS.ToggleButtonHeight),
+                BackgroundColor3 = COLORS.ToggleOff,
+                BorderSizePixel = G.Zero,
+                AutoButtonColor = false,
+                Text = textStr,
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.GothamBold,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                TextYAlignment = Enum.TextYAlignment.Center,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                Modal = false,
+            }, wall)
+            squircle(button, TOKENS.WindowRadius)
+
+            local enabled = default and true or false
+
+            local function apply(value, fire)
+                enabled = value and true or false
+                tween(button, {
+                    BackgroundColor3 = enabled and COLORS.ToggleOn or COLORS.ToggleOff,
+                    TextColor3 = enabled and COLORS.Text or COLORS.MutedText,
+                }, TOKENS.FloatingAnimation)
+                if fire and callback then pcall(callback, enabled) end
+            end
+
+            apply(enabled, false)
+            track(button.MouseButton1Click:Connect(function() apply(not enabled, true) end))
+
+            local object = { Button = button, Wall = wall }
+            function object:Get() return enabled end
+            function object:Set(value) apply(value, false) end
+            function object:Toggle() apply(not enabled, true) end
+            return object
+        end
+
+        function tab:Slider(label, minimum, maximum, default, callback)
+            local minInt = math.floor((tonumber(minimum) or 0) + 0.5)
+            local maxInt = math.floor((tonumber(maximum) or 100) + 0.5)
+            if maxInt < minInt then maxInt = minInt end
+
+            local totalHeight = TOKENS.LabelHeight + TOKENS.InnerGap + TOKENS.SliderHitHeight
+            local parent = row(totalHeight)
+            caption(parent, label, 55)
+
+            local valueLabel = new("TextLabel", {
+                AnchorPoint = Vector2.new(G.One, G.Zero),
+                Position = UDim2.new(G.One, G.Zero, G.Zero, G.Zero),
+                Size = UDim2.fromOffset(50, TOKENS.LabelHeight),
+                BackgroundTransparency = G.One,
+                Text = "",
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Right,
+            }, parent)
+
+            local value = math.clamp(math.floor((tonumber(default) or minInt) + 0.5), minInt, maxInt)
+
+            local sliderTrack = new("TextButton", {
+                Position = UDim2.fromOffset(G.Zero, TOKENS.LabelHeight + TOKENS.InnerGap),
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.SliderHitHeight),
+                BorderSizePixel = G.Zero,
+                AutoButtonColor = false,
+                Text = "",
+                BackgroundTransparency = G.One,
+                Modal = false,
+            }, parent)
+
+            local bgTrack = new("Frame", {
+                AnchorPoint = Vector2.new(G.Zero, G.Half),
+                Position = UDim2.new(G.Zero, G.Zero, G.Half, G.Zero),
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.SliderTrackHeight),
+                BackgroundColor3 = COLORS.TrackBg,
+                BorderSizePixel = G.Zero,
+            }, sliderTrack)
+            squircle(bgTrack, TOKENS.SliderTrackHeight)
+
+            local fill = new("Frame", {
+                AnchorPoint = Vector2.new(G.Zero, G.Half),
+                Position = UDim2.new(G.Zero, G.Zero, G.Half, G.Zero),
+                Size = UDim2.new(G.Half, G.Zero, G.Zero, TOKENS.SliderTrackHeight),
+                BackgroundColor3 = COLORS.Accent,
+                BorderSizePixel = G.Zero,
+            }, sliderTrack)
+            squircle(fill, TOKENS.SliderTrackHeight)
+
+            local handle = new("Frame", {
+                AnchorPoint = Vector2.new(G.Half, G.Half),
+                Position = UDim2.new(G.Half, G.Zero, G.Half, G.Zero),
+                Size = UDim2.fromOffset(TOKENS.SliderHandleSize, TOKENS.SliderHandleSize),
+                BackgroundColor3 = COLORS.Text,
+                BorderSizePixel = G.Zero,
+                ZIndex = fill.ZIndex + 1,
+            }, sliderTrack)
+            squircle(handle, TOKENS.SliderHandleSize)
+
+            local sliderDragging = false
+            local function apply(nextValue, fire)
+                local rounded = math.floor((tonumber(nextValue) or minInt) + 0.5)
+                value = math.clamp(rounded, minInt, maxInt)
+                local range = maxInt - minInt
+                local alpha = range > 0 and ((value - minInt) / range) or 0
+                valueLabel.Text = tostring(value)
+
+                fill.Size = UDim2.new(alpha, G.Zero, G.Zero, TOKENS.SliderTrackHeight)
+                handle.Position = UDim2.new(alpha, G.Zero, G.Half, G.Zero)
+                if fire and callback then pcall(callback, value) end
+            end
+
+            local function fromInput(input)
+                local trackWidth = sliderTrack.AbsoluteSize.X
+                if trackWidth <= 0 then return end
+                local alpha = math.clamp((input.Position.X - sliderTrack.AbsolutePosition.X) / trackWidth, G.Zero, G.One)
+                apply(minInt + alpha * (maxInt - minInt), true)
+            end
+
+            track(sliderTrack.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    sliderDragging = true
+                    fromInput(input)
+                end
+            end))
+            track(UserInputService.InputChanged:Connect(function(input)
+                if sliderDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                    fromInput(input)
+                end
+            end))
+            track(UserInputService.InputEnded:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    sliderDragging = false
+                end
+            end))
+
+            apply(value, false)
+            local object = { Track = sliderTrack, Fill = fill, Handle = handle, Row = parent }
+            function object:Get() return value end
+            function object:Set(nextValue) apply(nextValue, false) end
+            return object
+        end
+
+        function tab:Input(label, placeholder, default, callback)
+            local totalHeight = TOKENS.LabelHeight + TOKENS.InnerGap + TOKENS.ControlHeight
+            local parent = row(totalHeight)
+            caption(parent, label, G.Zero)
+
+            local box = control(new("TextBox", {
+                Position = UDim2.fromOffset(G.Zero, TOKENS.LabelHeight + TOKENS.InnerGap),
+                ClearTextOnFocus = false,
+                PlaceholderText = placeholder or "",
+                Text = tostring(default or ""),
+                TextColor3 = COLORS.Text,
+                PlaceholderColor3 = COLORS.MutedText,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.TitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, parent), TOKENS.ControlHeight)
+
+            new("UIPadding", {
+                PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding),
+                PaddingRight = UDim.new(G.Zero, TOKENS.ControlPadding),
+            }, box)
+
+            track(box.FocusLost:Connect(function(enterPressed)
+                if callback then pcall(callback, box.Text, enterPressed) end
+            end))
+
+            local object = { Box = box, Row = parent }
+            function object:Get() return box.Text end
+            function object:Set(value) box.Text = tostring(value or "") end
+            return object
+        end
+
+        function tab:Dropdown(label, options, default, callback)
+            local totalHeight = TOKENS.LabelHeight + TOKENS.InnerGap + TOKENS.ControlHeight
+            local parent = row(totalHeight)
+            caption(parent, label, G.Zero)
+
+            options = options or {}
+            local selected = tostring(default or options[1] or "")
+
+            local button = control(new("TextButton", {
+                Position = UDim2.fromOffset(G.Zero, TOKENS.LabelHeight + TOKENS.InnerGap),
+                AutoButtonColor = false,
+                Text = selected,
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.TitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Modal = false,
+            }, parent), TOKENS.ControlHeight)
+            new("UIPadding", {
+                PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding),
+                PaddingRight = UDim.new(G.Zero, TOKENS.ControlPadding + 18),
+            }, button)
+
+            local arrow = new("TextLabel", {
+                AnchorPoint = Vector2.new(G.One, G.Half),
+                Position = UDim2.new(G.One, 14, G.Half, G.Zero),
+                Size = UDim2.fromOffset(14, 14),
+                BackgroundTransparency = G.One,
+                Text = "v",
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.GothamBold,
+                TextSize = 11,
+            }, button)
+
+            local list = new("CanvasGroup", {
+                Size = UDim2.fromOffset(TOKENS.DropdownMinWidth, TOKENS.DropdownOptionHeight),
+                BackgroundColor3 = COLORS.DropdownBg,
+                BackgroundTransparency = 0.14,
+                BorderSizePixel = G.Zero,
+                Visible = false,
+                ZIndex = TOKENS.FloatingButtonZIndex - G.One,
+                GroupTransparency = G.One,
+                ClipsDescendants = true,
+                Active = true,
+            }, gui)
+            squircle(list, TOKENS.WindowRadius)
+
+            local scroller = new("ScrollingFrame", {
+                Size = UDim2.fromScale(G.One, G.One),
+                BackgroundTransparency = G.One,
+                BorderSizePixel = G.Zero,
+                CanvasSize = UDim2.new(G.Zero, G.Zero, G.Zero, G.Zero),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 2,
+                ScrollBarImageColor3 = COLORS.Outline,
+                Selectable = false,
+            }, list)
+            new("UIListLayout", {
+                Padding = UDim.new(G.Zero, 2),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+            }, scroller)
+            new("UIPadding", {
+                PaddingTop = UDim.new(G.Zero, 4),
+                PaddingBottom = UDim.new(G.Zero, 4),
+                PaddingLeft = UDim.new(G.Zero, 6),
+                PaddingRight = UDim.new(G.Zero, 6),
+            }, scroller)
+
+            local object = { Button = button, List = list, Row = parent }
+            local listAnimation = nil
+            local optionItems = {}
+
+            local maxOptTextWidth = TOKENS.DropdownMinWidth - 24
+            for _, opt in ipairs(options) do
+                local w = TextService:GetTextSize(tostring(opt), TOKENS.TabTitleSize, Enum.Font.GothamMedium, Vector2.new(600, TOKENS.DropdownOptionHeight)).X
+                if w > maxOptTextWidth then
+                    maxOptTextWidth = w
+                end
+            end
+
+            local function placeList()
+                local actualPopupWidth = math.clamp(maxOptTextWidth + 24, TOKENS.DropdownMinWidth, math.max(TOKENS.DropdownMinWidth, button.AbsoluteSize.X))
+                local x = (button.AbsolutePosition.X + button.AbsoluteSize.X - actualPopupWidth) - gui.AbsolutePosition.X
+                local y = (button.AbsolutePosition.Y + button.AbsoluteSize.Y + 4) - gui.AbsolutePosition.Y
+                local visibleCount = math.clamp(#options, 1, TOKENS.DropdownMaxVisible)
+                local totalListHeight = visibleCount * TOKENS.DropdownOptionHeight + math.max(0, visibleCount - 1) * 2 + 8
+                list.Position = UDim2.fromOffset(x, y)
+                list.Size = UDim2.fromOffset(actualPopupWidth, totalListHeight)
+            end
+
+            local function refreshOptionStates()
+                for _, item in ipairs(optionItems) do
+                    local isSelected = (item.Value == selected)
+                    tween(item.Button, {
+                        TextColor3 = isSelected and COLORS.Text or COLORS.MutedText,
+                    }, TOKENS.FloatingAnimation)
+                    tween(item.Line, {
+                        Size = UDim2.new(G.Zero, isSelected and item.LineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight)
+                    }, TOKENS.FloatingAnimation)
+                end
+            end
+
+            local function close()
+                if not list.Visible then return end
+                if listAnimation then pcall(function() listAnimation:Cancel() end) end
+                tween(arrow, { Rotation = 0 }, TOKENS.FloatingAnimation)
+                listAnimation = tween(list, { GroupTransparency = G.One }, TOKENS.FloatingAnimation)
+                task.delay(TOKENS.FloatingAnimation, function()
+                    if list and list.Parent and list.GroupTransparency >= 0.95 then
+                        list.Visible = false
+                    end
+                end)
+            end
+
+            local function open()
+                window.CloseDropdowns()
+                placeList()
+                refreshOptionStates()
+                list.Visible = true
+                list.GroupTransparency = G.One
+                tween(arrow, { Rotation = 180 }, TOKENS.FloatingAnimation)
+                listAnimation = tween(list, { GroupTransparency = G.Zero }, TOKENS.FloatingAnimation)
+            end
+
+            object.Close = close
+            object.Open = open
+            table.insert(window.Dropdowns, object)
+
+            track(button.MouseButton1Click:Connect(function()
+                if list.Visible then close() else open() end
+            end))
+
+            for _, option in ipairs(options) do
+                local optText = tostring(option)
+                local optionButton = new("TextButton", {
+                    Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.DropdownOptionHeight),
+                    BackgroundTransparency = G.One,
+                    BorderSizePixel = G.Zero,
+                    AutoButtonColor = false,
+                    Text = optText,
+                    TextColor3 = (optText == selected) and COLORS.Text or COLORS.MutedText,
+                    Font = Enum.Font.GothamMedium,
+                    TextSize = TOKENS.TabTitleSize,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = list.ZIndex + 1,
+                }, scroller)
+                new("UIPadding", {
+                    PaddingLeft = UDim.new(G.Zero, 6),
+                    PaddingRight = UDim.new(G.Zero, 6),
+                }, optionButton)
+
+                local optMeasured = TextService:GetTextSize(optText, TOKENS.TabTitleSize, Enum.Font.GothamMedium, Vector2.new(600, TOKENS.DropdownOptionHeight)).X
+                local optLineWidth = math.max(10, optMeasured)
+
+                local optLine = new("Frame", {
+                    Name = "Line",
+                    AnchorPoint = Vector2.new(G.Zero, G.One),
+                    Position = UDim2.new(G.Zero, G.Zero, G.One, -3),
+                    Size = UDim2.new(G.Zero, (optText == selected) and optLineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight),
+                    BackgroundColor3 = COLORS.Text,
+                    BorderSizePixel = G.Zero,
+                    ZIndex = optionButton.ZIndex + 1,
+                }, optionButton)
+                squircle(optLine, TOKENS.TabLineHeight)
+
+                local itemData = {
+                    Value = optText,
+                    Button = optionButton,
+                    Line = optLine,
+                    LineWidth = optLineWidth,
+                }
+                table.insert(optionItems, itemData)
+
+                track(optionButton.MouseEnter:Connect(function()
+                    tween(optionButton, { TextColor3 = COLORS.Text }, TOKENS.FloatingAnimation)
+                    tween(optLine, { Size = UDim2.new(G.Zero, optLineWidth, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+                end))
+                track(optionButton.MouseLeave:Connect(function()
+                    if selected ~= optText then
+                        tween(optionButton, { TextColor3 = COLORS.MutedText }, TOKENS.FloatingAnimation)
+                        tween(optLine, { Size = UDim2.new(G.Zero, G.Zero, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+                    end
+                end))
+                track(optionButton.MouseButton1Click:Connect(function()
+                    selected = optText
+                    button.Text = selected
+                    refreshOptionStates()
+                    close()
+                    if callback then pcall(callback, selected) end
+                end))
+            end
+
+            function object:Get() return selected end
+            function object:Set(value)
+                selected = tostring(value or "")
+                button.Text = selected
+                refreshOptionStates()
+            end
+            return object
+        end
+
+        function tab:MultiDropdown(label, options, defaults, callback)
+            local totalHeight = TOKENS.LabelHeight + TOKENS.InnerGap + TOKENS.ControlHeight
+            local parent = row(totalHeight)
+            caption(parent, label, G.Zero)
+
+            options = options or {}
+            local selectedSet = {}
+            local selectedOrder = {}
+            local function setSelected(list)
+                selectedSet = {}
+                selectedOrder = {}
+                for _, v in ipairs(type(list) == "table" and list or {}) do
+                    local s = tostring(v)
+                    if not selectedSet[s] then
+                        selectedSet[s] = true
+                        table.insert(selectedOrder, s)
+                    end
+                end
+            end
+            setSelected(defaults)
+
+            local function summaryText()
+                if #selectedOrder == 0 then return "None" end
+                if #selectedOrder == #options and #options > 0 then return "All" end
+                if #selectedOrder <= 2 then return table.concat(selectedOrder, ", ") end
+                return tostring(#selectedOrder) .. " selected"
+            end
+
+            local button = control(new("TextButton", {
+                Position = UDim2.fromOffset(G.Zero, TOKENS.LabelHeight + TOKENS.InnerGap),
+                AutoButtonColor = false,
+                Text = summaryText(),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.TitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Modal = false,
+            }, parent), TOKENS.ControlHeight)
+            new("UIPadding", {
+                PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding),
+                PaddingRight = UDim.new(G.Zero, TOKENS.ControlPadding + 18),
+            }, button)
+
+            local arrow = new("TextLabel", {
+                AnchorPoint = Vector2.new(G.One, G.Half),
+                Position = UDim2.new(G.One, 14, G.Half, G.Zero),
+                Size = UDim2.fromOffset(14, 14),
+                BackgroundTransparency = G.One,
+                Text = "v",
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.GothamBold,
+                TextSize = 11,
+            }, button)
+
+            local list = new("CanvasGroup", {
+                Size = UDim2.fromOffset(TOKENS.DropdownMinWidth, TOKENS.DropdownOptionHeight),
+                BackgroundColor3 = COLORS.DropdownBg,
+                BackgroundTransparency = 0.14,
+                BorderSizePixel = G.Zero,
+                Visible = false,
+                ZIndex = TOKENS.FloatingButtonZIndex - G.One,
+                GroupTransparency = G.One,
+                ClipsDescendants = true,
+                Active = true,
+            }, gui)
+            squircle(list, TOKENS.WindowRadius)
+
+            local scroller = new("ScrollingFrame", {
+                Size = UDim2.fromScale(G.One, G.One),
+                BackgroundTransparency = G.One,
+                BorderSizePixel = G.Zero,
+                CanvasSize = UDim2.new(G.Zero, G.Zero, G.Zero, G.Zero),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 2,
+                ScrollBarImageColor3 = COLORS.Outline,
+                Selectable = false,
+            }, list)
+            new("UIListLayout", { Padding = UDim.new(G.Zero, 2), SortOrder = Enum.SortOrder.LayoutOrder }, scroller)
+            new("UIPadding", {
+                PaddingTop = UDim.new(G.Zero, 4), PaddingBottom = UDim.new(G.Zero, 4),
+                PaddingLeft = UDim.new(G.Zero, 6), PaddingRight = UDim.new(G.Zero, 6),
+            }, scroller)
+
+            local object = { Button = button, List = list, Row = parent }
+            local listAnimation = nil
+            local optionItems = {}
+            local maxOptTextWidth = TOKENS.DropdownMinWidth - 24
+            for _, opt in ipairs(options) do
+                local w = TextService:GetTextSize(tostring(opt), TOKENS.TabTitleSize, Enum.Font.GothamMedium, Vector2.new(600, TOKENS.DropdownOptionHeight)).X
+                if w > maxOptTextWidth then maxOptTextWidth = w end
+            end
+
+            local function placeList()
+                local actualPopupWidth = math.clamp(maxOptTextWidth + 24, TOKENS.DropdownMinWidth, math.max(TOKENS.DropdownMinWidth, button.AbsoluteSize.X))
+                local x = (button.AbsolutePosition.X + button.AbsoluteSize.X - actualPopupWidth) - gui.AbsolutePosition.X
+                local y = (button.AbsolutePosition.Y + button.AbsoluteSize.Y + 4) - gui.AbsolutePosition.Y
+                local visibleCount = math.clamp(#options, 1, TOKENS.DropdownMaxVisible)
+                local totalListHeight = visibleCount * TOKENS.DropdownOptionHeight + math.max(0, visibleCount - 1) * 2 + 8
+                list.Position = UDim2.fromOffset(x, y)
+                list.Size = UDim2.fromOffset(actualPopupWidth, totalListHeight)
+            end
+
+            local function refreshOptionStates()
+                for _, item in ipairs(optionItems) do
+                    local isSelected = selectedSet[item.Value] == true
+                    tween(item.Button, { TextColor3 = isSelected and COLORS.Text or COLORS.MutedText }, TOKENS.FloatingAnimation)
+                    tween(item.Line, { Size = UDim2.new(G.Zero, isSelected and item.LineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+                end
+                button.Text = summaryText()
+            end
+
+            local function close()
+                if not list.Visible then return end
+                if listAnimation then pcall(function() listAnimation:Cancel() end) end
+                tween(arrow, { Rotation = 0 }, TOKENS.FloatingAnimation)
+                listAnimation = tween(list, { GroupTransparency = G.One }, TOKENS.FloatingAnimation)
+                task.delay(TOKENS.FloatingAnimation, function()
+                    if list and list.Parent and list.GroupTransparency >= 0.95 then list.Visible = false end
+                end)
+            end
+            local function open()
+                window.CloseDropdowns()
+                placeList()
+                refreshOptionStates()
+                list.Visible = true
+                list.GroupTransparency = G.One
+                tween(arrow, { Rotation = 180 }, TOKENS.FloatingAnimation)
+                listAnimation = tween(list, { GroupTransparency = G.Zero }, TOKENS.FloatingAnimation)
+            end
+
+            object.Close = close
+            object.Open = open
+            table.insert(window.Dropdowns, object)
+            track(button.MouseButton1Click:Connect(function()
+                if list.Visible then close() else open() end
+            end))
+
+            local function getSelected()
+                local out = {}
+                for _, v in ipairs(selectedOrder) do
+                    table.insert(out, v)
+                end
+                return out
+            end
+            object.Get = getSelected
+
+            for _, option in ipairs(options) do
+                local optText = tostring(option)
+                local optionButton = new("TextButton", {
+                    Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.DropdownOptionHeight),
+                    BackgroundTransparency = G.One, BorderSizePixel = G.Zero, AutoButtonColor = false,
+                    Text = optText, TextColor3 = selectedSet[optText] and COLORS.Text or COLORS.MutedText,
+                    Font = Enum.Font.GothamMedium, TextSize = TOKENS.TabTitleSize,
+                    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = list.ZIndex + 1,
+                }, scroller)
+                new("UIPadding", { PaddingLeft = UDim.new(G.Zero, 6), PaddingRight = UDim.new(G.Zero, 6) }, optionButton)
+                local optMeasured = TextService:GetTextSize(optText, TOKENS.TabTitleSize, Enum.Font.GothamMedium, Vector2.new(600, TOKENS.DropdownOptionHeight)).X
+                local optLineWidth = math.max(10, optMeasured)
+                local optLine = new("Frame", {
+                    Name = "Line", AnchorPoint = Vector2.new(G.Zero, G.One), Position = UDim2.new(G.Zero, G.Zero, G.One, -3),
+                    Size = UDim2.new(G.Zero, selectedSet[optText] and optLineWidth or G.Zero, G.Zero, TOKENS.TabLineHeight),
+                    BackgroundColor3 = COLORS.Text, BorderSizePixel = G.Zero, ZIndex = optionButton.ZIndex + 1,
+                }, optionButton)
+                squircle(optLine, TOKENS.TabLineHeight)
+
+                local itemData = { Value = optText, Button = optionButton, Line = optLine, LineWidth = optLineWidth }
+                table.insert(optionItems, itemData)
+
+                track(optionButton.MouseEnter:Connect(function()
+                    tween(optionButton, { TextColor3 = COLORS.Text }, TOKENS.FloatingAnimation)
+                    tween(optLine, { Size = UDim2.new(G.Zero, optLineWidth, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+                end))
+                track(optionButton.MouseLeave:Connect(function()
+                    if not selectedSet[optText] then
+                        tween(optionButton, { TextColor3 = COLORS.MutedText }, TOKENS.FloatingAnimation)
+                        tween(optLine, { Size = UDim2.new(G.Zero, G.Zero, G.Zero, TOKENS.TabLineHeight) }, TOKENS.FloatingAnimation)
+                    end
+                end))
+                track(optionButton.MouseButton1Click:Connect(function()
+                    if selectedSet[optText] then
+                        selectedSet[optText] = nil
+                        for i = #selectedOrder, 1, -1 do
+                            if selectedOrder[i] == optText then
+                                table.remove(selectedOrder, i)
+                            end
+                        end
+                    else
+                        selectedSet[optText] = true
+                        table.insert(selectedOrder, optText)
+                    end
+                    refreshOptionStates()
+                    if callback then pcall(callback, getSelected()) end
+                end))
+            end
+
+            function object:Set(value)
+                setSelected(value)
+                refreshOptionStates()
+            end
+            refreshOptionStates()
+            return object
+        end
+
+        function tab:Hotkey(label, default, targetOrCallback)
+            local parent = row(TOKENS.ControlHeight)
+            local key = default or Enum.KeyCode.F
+            local boundToggle = (type(targetOrCallback) == "table" and targetOrCallback.Toggle) and targetOrCallback or nil
+            local callback = (type(targetOrCallback) == "function") and targetOrCallback or nil
+            local state = boundToggle and boundToggle:Get() or false
+
+            local keyLabel = new("TextLabel", {
+                Size = UDim2.new(G.One, -(TOKENS.ButtonSize + 24), G.One, G.Zero),
+                BackgroundTransparency = G.One,
+                Text = tostring(label),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamMedium,
+                TextSize = TOKENS.LabelSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, parent)
+
+            local button = control(new("TextButton", {
+                AnchorPoint = Vector2.new(G.One, G.Half),
+                Position = UDim2.new(G.One, G.Zero, G.Half, G.Zero),
+                AutoButtonColor = false,
+                Text = key.Name,
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = TOKENS.LabelSize,
+                Modal = false,
+            }, parent), TOKENS.ControlHeight - 4)
+            button.Size = UDim2.fromOffset(TOKENS.ButtonSize + 14, TOKENS.ControlHeight - 4)
+
+            local listening = false
+            track(button.MouseButton1Click:Connect(function()
+                listening = true
+                button.Text = "..."
+            end))
+
+            track(UserInputService.InputBegan:Connect(function(input, processed)
+                if destroyed or processed then return end
+                if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+                if listening then
+                    listening = false
+                    key = input.KeyCode
+                    button.Text = key.Name
+                    return
+                end
+
+                if key and input.KeyCode == key then
+                    if boundToggle then
+                        boundToggle:Toggle()
+                        state = boundToggle:Get()
+                    else
+                        state = not state
+                    end
+                    if callback then
+                        pcall(callback, state, key)
+                    end
+                end
+            end))
+
+            local object = { Button = button, Label = keyLabel, Row = parent }
+            function object:Get() return key end
+            function object:Set(value)
+                key = value
+                button.Text = value and value.Name or ""
+            end
+            function object:Bind(target)
+                if type(target) == "table" and target.Toggle then
+                    boundToggle = target
+                    callback = nil
+                elseif type(target) == "function" then
+                    callback = target
+                    boundToggle = nil
+                end
+            end
+            return object
+        end
+
+        function tab:ToggleWithPickers(label, defaultEnabled, onToggle, pickers)
+            local enabled = defaultEnabled and true or false
+            local card = new("Frame", {
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.ControlHeight),
+                BackgroundColor3 = COLORS.ControlBg,
+                BorderSizePixel = G.Zero,
+                ClipsDescendants = true,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            }, page)
+            squircle(card, TOKENS.ControlRadius)
+
+            local top = new("Frame", {Size=UDim2.new(G.One,0,G.Zero,TOKENS.ControlHeight), BackgroundTransparency=1}, card)
+            local nameBtn = new("TextButton", {Size=UDim2.new(G.One,-52,G.One,0),BackgroundTransparency=1,Text=tostring(label),TextColor3=COLORS.Text,Font=Enum.Font.Gotham,TextSize=TOKENS.TitleSize,TextXAlignment=Enum.TextXAlignment.Left,AutoButtonColor=false}, top)
+            new("UIPadding", {PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding)}, nameBtn)
+            local switch = new("TextButton", {AnchorPoint=Vector2.new(G.One,G.Half),Position=UDim2.new(G.One,-10,G.Half,0),Size=UDim2.fromOffset(36,20),BackgroundColor3=COLORS.ToggleOff,BorderSizePixel=0,Text="",AutoButtonColor=false}, top)
+            squircle(switch,10)
+            local knob = new("Frame", {AnchorPoint=Vector2.new(0,G.Half),Position=UDim2.new(0,2,G.Half,0),Size=UDim2.fromOffset(16,16),BackgroundColor3=COLORS.Text,BorderSizePixel=0}, switch)
+            squircle(knob,8)
+
+            local body = new("Frame", {Position=UDim2.fromOffset(0,TOKENS.ControlHeight),Size=UDim2.new(G.One,0,G.Zero,0),BackgroundTransparency=1,Visible=true,AutomaticSize=Enum.AutomaticSize.Y}, card)
+            new("UIPadding", {PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,8),PaddingTop=UDim.new(0,0)}, body)
+            new("UIListLayout", {Padding = UDim.new(0,6), SortOrder = Enum.SortOrder.LayoutOrder}, body)
+
+            local function applyToggle(v, fire)
+                enabled=v and true or false
+                tween(switch,{BackgroundColor3=enabled and COLORS.Accent or COLORS.ToggleOff},TOKENS.FloatingAnimation)
+                tween(knob,{Position=enabled and UDim2.new(G.One,-18,G.Half,0) or UDim2.new(0,2,G.Half,0)},TOKENS.FloatingAnimation)
+                if fire and onToggle then pcall(onToggle, enabled) end
+            end
+            track(nameBtn.MouseButton1Click:Connect(function() applyToggle(not enabled,true) end))
+            track(switch.MouseButton1Click:Connect(function() applyToggle(not enabled,true) end))
+
+            local api = {Card=card}
+            function api:Get() return enabled end
+            function api:Set(v) applyToggle(v,false) end
+
+            for idx,p in ipairs(pickers or {}) do
+                local opts = p.options or {}
+                local multi = p.multi and true or false
+                local sel = {}
+                local selOrder = {}
+                local single = tostring(p.default or opts[1] or "")
+                local function has(v)
+                    for _, x in ipairs(selOrder) do
+                        if x == v then return true end
+                    end
+                    return false
+                end
+                if multi then
+                    for _,v in ipairs(p.defaultValues or {}) do local vv=tostring(v); if vv~="" and not has(vv) then table.insert(selOrder,vv); sel[vv]=true end end
+                end
+                local function summaryText()
+                    if multi then
+                        if #selOrder==0 then return "None" end
+                        if #selOrder<=2 then return table.concat(selOrder,", ") end
+                        return tostring(#selOrder).." selected"
+                    end
+                    return single
+                end
+
+                local row = new("Frame", {Size=UDim2.new(G.One,0,G.Zero,28),BackgroundColor3=COLORS.DropdownItem,BorderSizePixel=0,LayoutOrder=idx,ClipsDescendants=true,AutomaticSize=Enum.AutomaticSize.Y}, body)
+                squircle(row, TOKENS.SmallRadius)
+                local rowTop = new("Frame", {Size=UDim2.new(G.One,0,G.Zero,28),BackgroundTransparency=1}, row)
+                local rowLabel = new("TextLabel", {Size=UDim2.new(G.One,-40,1,0),BackgroundTransparency=1,Text=tostring(p.name or "List")..": "..summaryText(),TextColor3=COLORS.MutedText,Font=Enum.Font.Gotham,TextSize=TOKENS.DescSize,TextXAlignment=Enum.TextXAlignment.Left}, rowTop)
+                new("UIPadding",{PaddingLeft=UDim.new(0,10)}, rowLabel)
+                local arr = new("TextButton", {AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-6,0.5,0),Size=UDim2.fromOffset(24,24),BackgroundTransparency=1,Text="v",TextColor3=COLORS.MutedText,Font=Enum.Font.GothamBold,TextSize=12,AutoButtonColor=false}, rowTop)
+                local listFrame = new("Frame", {Position=UDim2.fromOffset(0,28),Size=UDim2.new(G.One,0,G.Zero,0),BackgroundTransparency=1,Visible=false,AutomaticSize=Enum.AutomaticSize.Y}, row)
+                new("UIPadding",{PaddingLeft=UDim.new(0,6),PaddingRight=UDim.new(0,6),PaddingBottom=UDim.new(0,6)}, listFrame)
+                new("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder}, listFrame)
+
+                local optionButtons={}
+                local open=false
+                local function render()
+                    for _, b in ipairs(optionButtons) do
+                        b:Destroy()
+                    end
+                    optionButtons={}
+                    for i,opt in ipairs(opts) do
+                        local optName=tostring(opt)
+                        local isSel = (multi and sel[optName]==true) or ((not multi) and single==optName)
+                        local b = new("TextButton",{Size=UDim2.new(G.One,0,G.Zero,26),BackgroundColor3=isSel and COLORS.Accent or COLORS.ControlBg,BackgroundTransparency=isSel and 0.85 or 0,BorderSizePixel=0,AutoButtonColor=false,Text=(multi and ((isSel and "?  ") or "   ") or "")..optName,TextColor3=isSel and COLORS.Text or COLORS.MutedText,Font=Enum.Font.Gotham,TextSize=TOKENS.DescSize,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=i}, listFrame)
+                        squircle(b, TOKENS.SmallRadius)
+                        new("UIPadding",{PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8)}, b)
+                        track(b.MouseButton1Click:Connect(function()
+                            if multi then
+                                if sel[optName] then
+                                    sel[optName] = nil
+                                    for j, v in ipairs(selOrder) do
+                                        if v == optName then
+                                            table.remove(selOrder, j)
+                                            break
+                                        end
+                                    end
+                                else
+                                    sel[optName] = true
+                                    table.insert(selOrder, optName)
+                                end
+                                rowLabel.Text = tostring(p.name or "List") .. ": " .. summaryText()
+                                render()
+                                if p.onSelect then pcall(p.onSelect, selOrder) end
+                            else
+                                single = optName
+                                rowLabel.Text = tostring(p.name or "List") .. ": " .. summaryText()
+                                render()
+                                if p.onSelect then pcall(p.onSelect, single) end
+                            end
+                        end))
+                        table.insert(optionButtons,b)
+                    end
+                end
+                local function setOpen(v)
+                    open = v and true or false
+                    listFrame.Visible = open
+                    arr.Text = open and "^" or "v"
+                end
+                track(arr.MouseButton1Click:Connect(function() setOpen(not open) end))
+                render(); setOpen(false)
+
+                api[p.key or ("picker"..idx)] = {
+                    GetSelected = function()
+                        if multi then
+                            local out = {}
+                            for _, v in ipairs(selOrder) do
+                                table.insert(out, v)
+                            end
+                            return out
+                        end
+                        return single
+                    end,
+                    SetSelected=function(v)
+                        if multi then sel={}; selOrder={}; for _,x in ipairs(v or {}) do local vv=tostring(x); if vv~="" and not has(vv) then table.insert(selOrder,vv); sel[vv]=true end end
+                        else single=tostring(v or "") end
+                        rowLabel.Text=tostring(p.name or "List")..": "..summaryText(); render()
+                    end
+                }
+            end
+
+            applyToggle(enabled,false)
+            return api
+        end
+
+        function tab:ToggleMultiDropdown(label, options, defaultValues, onToggle, onSelect, defaultEnabled)
+            options = options or {}
+            local enabled = defaultEnabled and true or false
+            local selected = {}
+            local selectedOrder = {}
+            local function has(v)
+                for _, x in ipairs(selectedOrder) do
+                    if x == v then return true end
+                end
+                return false
+            end
+            local function setSelected(values, fire)
+                selected = {}; selectedOrder = {}
+                if type(values) == "table" then
+                    for _,v in ipairs(values) do
+                        local vv=tostring(v)
+                        if vv ~= "" and (vv=="All" or table.find(options,vv) or #options==0) and not has(vv) then
+                            table.insert(selectedOrder,vv); selected[vv]=true
+                        end
+                    end
+                end
+                if fire and onSelect then pcall(onSelect, selectedOrder) end
+            end
+            local function summaryText()
+                if #selectedOrder == 0 then return "None" end
+                if #selectedOrder <= 2 then return table.concat(selectedOrder, ", ") end
+                return tostring(#selectedOrder) .. " selected"
+            end
+            setSelected(defaultValues or {}, false)
+
+            local card = new("Frame", {
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.ControlHeight),
+                BackgroundColor3 = COLORS.ControlBg,
+                BorderSizePixel = G.Zero,
+                ClipsDescendants = true,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            }, page)
+            squircle(card, TOKENS.ControlRadius)
+
+            local top = new("Frame", {
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.ControlHeight),
+                BackgroundTransparency = G.One,
+            }, card)
+
+            local nameBtn = new("TextButton", {
+                Size = UDim2.new(G.One, -92, G.One, 0),
+                BackgroundTransparency = G.One,
+                Text = tostring(label),
+                TextColor3 = COLORS.Text,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.TitleSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                AutoButtonColor = false,
+            }, top)
+            new("UIPadding", {PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding)}, nameBtn)
+
+            local arrowBtn = new("TextButton", {
+                AnchorPoint = Vector2.new(G.One, G.Half),
+                Position = UDim2.new(G.One, -52, G.Half, 0),
+                Size = UDim2.fromOffset(28, 28),
+                BackgroundTransparency = G.One,
+                Text = "v",
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.GothamBold,
+                TextSize = 12,
+                AutoButtonColor = false,
+            }, top)
+
+            local switch = new("TextButton", {
+                AnchorPoint = Vector2.new(G.One, G.Half),
+                Position = UDim2.new(G.One, -10, G.Half, 0),
+                Size = UDim2.fromOffset(36, 20),
+                BackgroundColor3 = COLORS.ToggleOff,
+                BorderSizePixel = G.Zero,
+                Text = "",
+                AutoButtonColor = false,
+            }, top)
+            squircle(switch, 10)
+            local knob = new("Frame", {
+                AnchorPoint = Vector2.new(G.Zero, G.Half),
+                Position = UDim2.new(G.Zero, 2, G.Half, 0),
+                Size = UDim2.fromOffset(16,16),
+                BackgroundColor3 = COLORS.Text,
+                BorderSizePixel = G.Zero,
+            }, switch)
+            squircle(knob, 8)
+
+            local body = new("Frame", {
+                Position = UDim2.fromOffset(0, TOKENS.ControlHeight),
+                Size = UDim2.new(G.One, 0, G.Zero, 0),
+                BackgroundTransparency = G.One,
+                Visible = false,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            }, card)
+            local bodyPad = new("UIPadding", {PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,8)}, body)
+            local bodyList = new("UIListLayout", {Padding = UDim.new(0,6), SortOrder = Enum.SortOrder.LayoutOrder}, body)
+
+            local summary = new("TextLabel", {
+                Size = UDim2.new(G.One, 0, G.Zero, 18),
+                BackgroundTransparency = 1,
+                Text = summaryText(),
+                TextColor3 = COLORS.MutedText,
+                Font = Enum.Font.Gotham,
+                TextSize = TOKENS.DescSize,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, body)
+
+            local open = false
+            local optionButtons = {}
+            local function renderOptions()
+                for _, b in ipairs(optionButtons) do
+                    b:Destroy()
+                end
+                optionButtons = {}
+                for i,opt in ipairs(options) do
+                    local optName = tostring(opt)
+                    local isSel = selected[optName] == true
+                    local b = new("TextButton", {
+                        Size = UDim2.new(G.One, 0, G.Zero, 30),
+                        BackgroundColor3 = isSel and COLORS.Accent or COLORS.DropdownItem,
+                        BackgroundTransparency = isSel and 0.85 or 0,
+                        BorderSizePixel = 0,
+                        AutoButtonColor = false,
+                        Text = (isSel and "?  " or "   ") .. optName,
+                        TextColor3 = isSel and COLORS.Text or COLORS.MutedText,
+                        Font = Enum.Font.Gotham,
+                        TextSize = TOKENS.TitleSize,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        LayoutOrder = i,
+                    }, body)
+                    squircle(b, TOKENS.SmallRadius)
+                    new("UIPadding", {PaddingLeft=UDim.new(0,10),PaddingRight=UDim.new(0,10)}, b)
+                    track(b.MouseButton1Click:Connect(function()
+                        if selected[optName] then
+                            selected[optName] = nil
+                            for idx, v in ipairs(selectedOrder) do
+                                if v == optName then
+                                    table.remove(selectedOrder, idx)
+                                    break
+                                end
+                            end
+                        else
+                            selected[optName] = true
+                            table.insert(selectedOrder, optName)
+                        end
+                        summary.Text = summaryText()
+                        renderOptions()
+                        if onSelect then pcall(onSelect, selectedOrder) end
+                    end))
+                    table.insert(optionButtons,b)
+                end
+            end
+
+            local function setOpen(v)
+                open = v and true or false
+                body.Visible = open
+                arrowBtn.Text = open and "^" or "v"
+                card.Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.ControlHeight)
+            end
+            local function applyToggle(v, fire)
+                enabled = v and true or false
+                tween(switch, {BackgroundColor3 = enabled and COLORS.Accent or COLORS.ToggleOff}, TOKENS.FloatingAnimation)
+                tween(knob, {Position = enabled and UDim2.new(G.One,-18,G.Half,0) or UDim2.new(0,2,G.Half,0)}, TOKENS.FloatingAnimation)
+                if fire and onToggle then pcall(onToggle, enabled) end
+            end
+
+            track(arrowBtn.MouseButton1Click:Connect(function() setOpen(not open) end))
+            track(nameBtn.MouseButton1Click:Connect(function() applyToggle(not enabled, true) end))
+            track(switch.MouseButton1Click:Connect(function() applyToggle(not enabled, true) end))
+
+            renderOptions()
+            applyToggle(enabled,false)
+            setOpen(false)
+
+            local object = { Card = card, Body = body }
+            function object:Get() return enabled end
+            function object:Set(v) applyToggle(v,false) end
+            function object:GetSelected()
+                local out = {}
+                for _, v in ipairs(selectedOrder) do
+                    table.insert(out, v)
+                end
+                return out
+            end
+            function object:SetSelected(values)
+                setSelected(values, false)
+                summary.Text = summaryText()
+                renderOptions()
+            end
+            return object
+        end
+
+        function tab:ToggleDropdown(label, options, defaultOption, onToggle, onSelect, defaultEnabled)
+            options = options or {}
+            local enabled = defaultEnabled and true or false
+            local selected = tostring(defaultOption or options[1] or "")
+            local card = new("Frame", {
+                Size = UDim2.new(G.One, G.Zero, G.Zero, TOKENS.ControlHeight),
+                BackgroundColor3 = COLORS.ControlBg,
+                BorderSizePixel = G.Zero,
+                ClipsDescendants = true,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            }, page)
+            squircle(card, TOKENS.ControlRadius)
+            local top = new("Frame", {Size=UDim2.new(G.One,0,G.Zero,TOKENS.ControlHeight), BackgroundTransparency=1}, card)
+            local nameBtn = new("TextButton", {Size=UDim2.new(G.One,-92,G.One,0),BackgroundTransparency=1,Text=tostring(label),TextColor3=COLORS.Text,Font=Enum.Font.Gotham,TextSize=TOKENS.TitleSize,TextXAlignment=Enum.TextXAlignment.Left,AutoButtonColor=false}, top)
+            new("UIPadding", {PaddingLeft = UDim.new(G.Zero, TOKENS.ControlPadding)}, nameBtn)
+            local arrowBtn = new("TextButton", {AnchorPoint=Vector2.new(G.One,G.Half),Position=UDim2.new(G.One,-52,G.Half,0),Size=UDim2.fromOffset(28,28),BackgroundTransparency=1,Text="v",TextColor3=COLORS.MutedText,Font=Enum.Font.GothamBold,TextSize=12,AutoButtonColor=false}, top)
+            local switch = new("TextButton", {AnchorPoint=Vector2.new(G.One,G.Half),Position=UDim2.new(G.One,-10,G.Half,0),Size=UDim2.fromOffset(36,20),BackgroundColor3=COLORS.ToggleOff,BorderSizePixel=0,Text="",AutoButtonColor=false}, top)
+            squircle(switch,10)
+            local knob = new("Frame", {AnchorPoint=Vector2.new(0,G.Half),Position=UDim2.new(0,2,G.Half,0),Size=UDim2.fromOffset(16,16),BackgroundColor3=COLORS.Text,BorderSizePixel=0}, switch)
+            squircle(knob,8)
+
+            local body = new("Frame", {Position=UDim2.fromOffset(0,TOKENS.ControlHeight),Size=UDim2.new(G.One,0,G.Zero,0),BackgroundTransparency=1,Visible=false,AutomaticSize=Enum.AutomaticSize.Y}, card)
+            new("UIPadding", {PaddingLeft=UDim.new(0,8),PaddingRight=UDim.new(0,8),PaddingBottom=UDim.new(0,8)}, body)
+            local bodyList = new("UIListLayout", {Padding = UDim.new(0,6), SortOrder = Enum.SortOrder.LayoutOrder}, body)
+            local summary = new("TextLabel", {Size=UDim2.new(G.One,0,G.Zero,18),BackgroundTransparency=1,Text=selected,TextColor3=COLORS.MutedText,Font=Enum.Font.Gotham,TextSize=TOKENS.DescSize,TextXAlignment=Enum.TextXAlignment.Left}, body)
+
+            local open=false
+            local optionButtons={}
+            local function renderOptions()
+                for _,b in ipairs(optionButtons) do b:Destroy() end
+                optionButtons={}
+                for i,opt in ipairs(options) do
+                    local optName=tostring(opt)
+                    local isSel = optName==selected
+                    local b = new("TextButton", {Size=UDim2.new(G.One,0,G.Zero,30),BackgroundColor3=isSel and COLORS.Accent or COLORS.DropdownItem,BackgroundTransparency=isSel and 0.85 or 0,BorderSizePixel=0,AutoButtonColor=false,Text=optName,TextColor3=isSel and COLORS.Text or COLORS.MutedText,Font=Enum.Font.Gotham,TextSize=TOKENS.TitleSize,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=i}, body)
+                    squircle(b, TOKENS.SmallRadius)
+                    new("UIPadding",{PaddingLeft=UDim.new(0,10),PaddingRight=UDim.new(0,10)}, b)
+                    track(b.MouseButton1Click:Connect(function()
+                        selected=optName; summary.Text=selected; renderOptions(); if onSelect then pcall(onSelect, selected) end
+                    end))
+                    table.insert(optionButtons,b)
+                end
+            end
+            local function setOpen(v) open=v and true or false; body.Visible=open; arrowBtn.Text=open and "^" or "v" end
+            local function applyToggle(v, fire)
+                enabled=v and true or false
+                tween(switch,{BackgroundColor3=enabled and COLORS.Accent or COLORS.ToggleOff},TOKENS.FloatingAnimation)
+                tween(knob,{Position=enabled and UDim2.new(G.One,-18,G.Half,0) or UDim2.new(0,2,G.Half,0)},TOKENS.FloatingAnimation)
+                if fire and onToggle then pcall(onToggle, enabled) end
+            end
+            track(arrowBtn.MouseButton1Click:Connect(function() setOpen(not open) end))
+            track(nameBtn.MouseButton1Click:Connect(function() applyToggle(not enabled,true) end))
+            track(switch.MouseButton1Click:Connect(function() applyToggle(not enabled,true) end))
+            renderOptions(); applyToggle(enabled,false); setOpen(false)
+            local object={Card=card}
+            function object:Get() return enabled end
+            function object:Set(v) applyToggle(v,false) end
+            function object:GetSelected() return selected end
+            function object:SetSelected(v) selected=tostring(v or ""); summary.Text=selected; renderOptions() end
+            return object
+        end
+        return tab
+    end
+
+    function window:RemoveTab(targetTab)
+        local index = nil
+        for position, item in ipairs(window.Tabs) do
+            if item == targetTab then
+                index = position
+                break
+            end
+        end
+        if not index then return false end
+
+        table.remove(window.Tabs, index)
+        if targetTab.Button and targetTab.Button.Parent then targetTab.Button:Destroy() end
+        if targetTab.Page and targetTab.Page.Parent then targetTab.Page:Destroy() end
+
+        if window.ActiveTab == targetTab then
+            window.ActiveTab = nil
+            local nextTab = window.Tabs[math.min(index, #window.Tabs)]
+            if nextTab then window:SelectTab(nextTab) end
+        end
+        return true
+    end
+
+    track(header.InputBegan:Connect(function(input, processed)
+        if processed then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        window.CloseDropdowns()
+        windowDragging = true
+        windowDragStart = input.Position
+        windowStart = frame.Position
+    end))
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not windowDragging or not windowDragStart or not windowStart then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local delta = input.Position - windowDragStart
+        local candidate = UDim2.new(
+            windowStart.X.Scale,
+            windowStart.X.Offset + delta.X,
+            windowStart.Y.Scale,
+            windowStart.Y.Offset + delta.Y
+        )
+        frame.Position = clampPosition(candidate, gui, frame)
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        windowDragging = false
+    end))
+
+    local floating = new("ImageButton", {
+        Name = "FloatingButton",
+        AnchorPoint = Vector2.new(G.Half, G.Half),
+        Position = UDim2.new(
+            G.One,
+            -TOKENS.FloatingButtonMargin - TOKENS.FloatingButtonSize * G.Half,
+            G.One,
+            -TOKENS.FloatingButtonMargin - TOKENS.FloatingButtonSize * G.Half
+        ),
+        Size = UDim2.fromOffset(TOKENS.FloatingButtonSize, TOKENS.FloatingButtonSize),
+        BackgroundColor3 = COLORS.Window,
+        BackgroundTransparency = G.One,
+        BorderSizePixel = G.Zero,
+        AutoButtonColor = false,
+        Active = true,
+        ClipsDescendants = true,
+        Modal = false,
+        ZIndex = TOKENS.FloatingButtonZIndex,
+        Image = "",
+    }, floatingGui)
+    squircle(floating, TOKENS.FloatingButtonRadius)
+    local floatingStroke = outline(floating, G.One)
+    local floatingScale = new("UIScale", { Scale = TOKENS.WindowClosedScale }, floating)
+    local floatingIcon = new("ImageLabel", {
+        Name = "Icon",
+        AnchorPoint = Vector2.new(G.Half, G.Half),
+        Position = UDim2.new(G.Half, TOKENS.FloatingIconOffsetX, G.Half, TOKENS.FloatingIconOffsetY),
+        Size = UDim2.fromScale(TOKENS.FloatingIconScale, TOKENS.FloatingIconScale),
+        BackgroundTransparency = G.One,
+        BorderSizePixel = G.Zero,
+        Image = TOKENS.FloatingButtonImage,
+        ImageColor3 = COLORS.Text,
+        ImageTransparency = G.One,
+        ScaleType = Enum.ScaleType.Fit,
+        ZIndex = TOKENS.FloatingButtonZIndex + G.One,
+    }, floating)
+    window.FloatingButton = floating
+    window.FloatingButtonGui = floatingGui
+
+    tween(floating, { BackgroundTransparency = G.Zero }, TOKENS.FloatingAnimation)
+    tween(floatingIcon, { ImageTransparency = G.Zero }, TOKENS.FloatingAnimation)
+    tween(floatingStroke, { Transparency = 0.35 }, TOKENS.FloatingAnimation)
+    tween(floatingScale, { Scale = G.One }, TOKENS.FloatingAnimation)
+
+    track(floating.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        draggingFloating = true
+        floatingDragMoved = false
+        floatingDragStart = input.Position
+        floatingButtonStart = floating.Position
+        tween(floatingScale, { Scale = TOKENS.FloatingPressScale }, TOKENS.FloatingAnimation)
+    end))
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not draggingFloating or not floatingDragStart or not floatingButtonStart then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local delta = input.Position - floatingDragStart
+        if delta.Magnitude >= TOKENS.DragThreshold then floatingDragMoved = true end
+        floating.Position = UDim2.new(
+            floatingButtonStart.X.Scale,
+            floatingButtonStart.X.Offset + delta.X,
+            floatingButtonStart.Y.Scale,
+            floatingButtonStart.Y.Offset + delta.Y
+        )
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        draggingFloating = false
+        tween(floatingScale, { Scale = G.One }, TOKENS.FloatingAnimation)
+    end))
+    track(floating.MouseButton1Click:Connect(function()
+        if floatingDragMoved then
+            floatingDragMoved = false
+            return
+        end
+        setOpen(not visible)
+    end))
+
+    local function destroy()
+        if destroyed then return end
+        destroyed = true
+        windowDragging = false
+        draggingFloating = false
+        window.CloseDropdowns()
+        if openAnimation then pcall(function() openAnimation:Cancel() end) end
+        if scaleAnimation then pcall(function() scaleAnimation:Cancel() end) end
+
+        frame.Interactable = false
+        frame.Active = false
+        if floating then
+            floating.Interactable = false
+            floating.Active = false
+        end
+
+        tween(frame, { GroupTransparency = G.One }, TOKENS.FloatingAnimation)
+        tween(windowScale, { Scale = TOKENS.WindowClosedScale }, TOKENS.FloatingAnimation)
+        tween(floating, { BackgroundTransparency = G.One }, TOKENS.FloatingAnimation)
+        tween(floatingIcon, { ImageTransparency = G.One }, TOKENS.FloatingAnimation)
+        tween(floatingStroke, { Transparency = G.One }, TOKENS.FloatingAnimation)
+        tween(floatingScale, { Scale = TOKENS.WindowClosedScale }, TOKENS.FloatingAnimation)
+
+        task.delay(TOKENS.FloatingAnimation, function()
+            disconnectAll()
+            if gui and gui.Parent then gui:Destroy() end
+            if floatingGui and floatingGui.Parent then floatingGui:Destroy() end
+            for index, entry in ipairs(Teazy.Windows) do
+                if entry == window then
+                    table.remove(Teazy.Windows, index)
+                    break
+                end
+            end
+        end)
+
+        window.Destroyed = true
+        applyCursorMode()
+    end
+
+    window.Destroy = destroy
+    track(closeButton.MouseButton1Click:Connect(destroy))
+    track(UserInputService.InputBegan:Connect(function(input, processed)
+        if destroyed or processed then return end
+        if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == TOKENS.VisibilityKey then
+            setOpen(not visible)
+        end
+    end))
+
+    setOpen(true)
+    return window
+end
+
+Teazy.ShowEmptyWindow = false
+Teazy.Sources = {}
+
+function Teazy.Sources.file(path)
+    local genv = type(getgenv) == "function" and getgenv() or _G
+    local getfileFn = rawget(genv, "getfile")
+    if type(getfileFn) == "function" then
+        return getfileFn(path)
+    end
+    if type(readfile) == "function" then
+        return readfile(path)
+    end
+    error("TeazyGui: no getfile/readfile available; cannot read " .. tostring(path), 2)
+end
+
+function Teazy.Sources.http(url)
+    if type(request) ~= "function" then
+        error("TeazyGui: executor has no request(); cannot fetch " .. tostring(url), 2)
+    end
+    local res = request({ Url = url, Method = "GET" })
+    if type(res) ~= "table" then
+        error("TeazyGui: request failed for " .. tostring(url) .. ": " .. tostring(res), 2)
+    end
+    if res.StatusCode < 200 or res.StatusCode >= 300 then
+        error("TeazyGui: HTTP " .. tostring(res.StatusCode) .. " for " .. tostring(url), 2)
+    end
+    if type(res.Body) ~= "string" or res.Body == "" then
+        error("TeazyGui: empty body for " .. tostring(url), 2)
+    end
+    return res.Body
+end
+
+local function asIdList(value)
+    if value == nil then return nil end
+    if type(value) == "table" then return value end
+    return { value }
+end
+
+local function idMatches(list, actual)
+    if list == nil then return true end
+    for _, id in ipairs(list) do
+        if tonumber(id) == tonumber(actual) then return true end
+    end
+    return false
+end
+
+function Teazy:MatchesCurrentPlace(spec)
+    spec = spec or {}
+    if spec.AllPlaces then return true end
+    if spec.PlaceIds == nil and spec.GameIds == nil then return false end
+    if not idMatches(asIdList(spec.PlaceIds), game.PlaceId) then return false end
+    return idMatches(asIdList(spec.GameIds), game.GameId)
+end
+
+function Teazy:ReadModuleSource(spec)
+    if type(spec.Source) == "string" then return spec.Source end
+    if type(spec.Source) == "function" then return spec.Source(spec) end
+    if type(spec.Url) == "string" then
+        return Teazy.Sources.http(spec.Url)
+    end
+    error("TeazyGui: module " .. tostring(spec.Id) .. " has no Url", 2)
+end
+
+function Teazy:LoadModuleSource(source, chunkName, ctx)
+    local chunk, err
+    if type(loadstring) == "function" then
+        chunk, err = loadstring(source, chunkName)
+    end
+    if not chunk then
+        error("TeazyGui: cannot compile " .. tostring(chunkName) .. ": " .. tostring(err), 2)
+    end
+
+    local mod = chunk()
+    if type(mod) == "function" then
+        mod = mod(ctx)
+    end
+    return mod
+end
+
+function Teazy:LoadModuleFromFile(path, ctx)
+    local readOk, source = pcall(Teazy.Sources.file, path)
+    if readOk then
+        return self:LoadModuleSource(source, "@" .. tostring(path), ctx)
+    end
+    if type(loadfile) == "function" then
+        local chunk, err = loadfile(path, "@" .. tostring(path))
+        if not chunk then
+            error(
+                "TeazyGui: cannot load module " .. tostring(path) .. ": " .. tostring(err)
+                    .. " (read failed: " .. tostring(source) .. ")",
+                2
+            )
+        end
+        local mod = chunk()
+        if type(mod) == "function" then mod = mod(ctx) end
+        return mod
+    end
+    error("TeazyGui: cannot load module " .. tostring(path) .. ": " .. tostring(source), 2)
+end
+
+function Teazy:LoadPlaceModules(window, ctxBase, specs)
+    local loaded, failed = 0, 0
+    for _, spec in ipairs(specs or self.Modules or {}) do
+        local tabName = spec.Tab or spec.Name or spec.Id
+        local exists = false
+        for _, t in ipairs(window.Tabs or {}) do
+            if t.Name == tabName then
+                exists = true
+                break
+            end
+        end
+        if exists then continue end
+        local tab = window:CreateTab(tabName)
+        tab.BackgroundImage = spec.BackgroundImage
+        tab.BackgroundImageTransparency = spec.BackgroundImageTransparency
+        if window.ActiveTab == tab and tab.BackgroundImage and window.SetBackgroundImage then
+            pcall(function() window.SetBackgroundImage(tab.BackgroundImage, tab.BackgroundImageTransparency) end)
+        end
+
+        if not self:MatchesCurrentPlace(spec) then
+            tab:Label("Wrong Place")
+            failed += 1
+        else
+            local ctx = {}
+            for key, value in pairs(ctxBase or {}) do ctx[key] = value end
+            ctx.Teazy = self
+            ctx.window = window
+            ctx.tab = tab
+            ctx.placeId = game.PlaceId
+            ctx.gameId = game.GameId
+            ctx.moduleId = spec.Id
+            for key, value in pairs(spec.Options or {}) do
+                if ctx[key] == nil then ctx[key] = value end
+            end
+            if spec.AutoStart ~= nil then ctx.autoStart = spec.AutoStart end
+
+            local ok, result = pcall(function()
+                local chunkName = "@" .. tostring(spec.Url or spec.Id)
+                local mod = self:LoadModuleSource(self:ReadModuleSource(spec), chunkName, ctx)
+                if type(mod) ~= "table" then
+                    error("module did not return a table", 0)
+                end
+                if type(mod.Attach) == "function" then
+                    return mod.Attach(mod, ctx)
+                end
+                return mod
+            end)
+
+            if not ok then
+                failed += 1
+                tab:Label("Load failed")
+                warn("TeazyGui: module " .. tostring(spec.Id) .. " failed: " .. tostring(result))
+            elseif type(result) == "table" and result.Skipped then
+                failed += 1
+                tab:Label("Skipped")
+                warn("TeazyGui: module " .. tostring(spec.Id) .. " skipped: " .. tostring(result.Reason or "no reason"))
+            else
+                loaded += 1
+                tab.ModuleId = spec.Id
+            end
+        end
+    end
+    return loaded, failed
+end
+
+local WORKSPACE_ROOT = "C:\\Users\\Maksim Pro 67\\AppData\\Local\\Real\\workspace"
+
+Teazy.Modules = {
+    {
+        Id = "snipeforanimal",
+        Tab = "Snipe For Animal",
+        PlaceIds = { 134649509355224 },
+        GameIds = { 10776692342 },
+        Url = "https://raw.githubusercontent.com/Dyinka/bullshit/refs/heads/main/SNIPEFORANIMALS.BULLSHT",
+        BackgroundImage = "rbxthumb://type=GameIcon&id=10776692342&w=150&h=150",
+        BackgroundImageTransparency = 0.35,
+        AutoStart = true,
+    },
+}
+
+local demoWindow = Teazy:CreateWindow({ Title = "TEAZEE" })
+local mainTab = demoWindow:CreateTab("Main")
+mainTab.BackgroundImage = "rbxassetid://97038103943306"
+mainTab.BackgroundImageTransparency = 0.35
+mainTab:Label("Main")
+if demoWindow.SelectTab then demoWindow:SelectTab(mainTab) end
+
+local reloadState = nil
+do
+    local envState = rawget(getfenv(), "STATE")
+    if type(envState) == "table" then
+        reloadState = envState
+    elseif type(getgenv) == "function" then
+        local g = getgenv()
+        local gs = g and rawget(g, "STATE")
+        if type(gs) == "table" then reloadState = gs end
+    end
+end
+
+getgenv().__teazy_lib = Teazy
+
+local loadedModules = Teazy:LoadPlaceModules(demoWindow, {
+    STATE = reloadState,
+    WindowTitle = "TEAZEE",
+})
+
+if demoWindow and type(reloadState) == "table" and type(reloadState.onCleanup) == "function" then
+    reloadState.onCleanup(function()
+        if demoWindow and demoWindow.Destroy then
+            pcall(function() demoWindow:Destroy() end)
+        end
+    end)
+end
+
+return Teazy
