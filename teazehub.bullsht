@@ -159,6 +159,7 @@ local CURSOR = {
     Loop = nil,
     SavedBehavior = nil,
     SavedIcon = nil,
+    SavedShiftLock = nil,
 }
 
 local function setMouseState(behavior, icon)
@@ -178,30 +179,15 @@ local function anyVisibleWindow()
 end
 
 local function applyCursorMode()
-    if anyVisibleWindow() then
-        if CURSOR.SavedBehavior == nil then CURSOR.SavedBehavior = UserInputService.MouseBehavior end
-        if CURSOR.SavedIcon == nil then CURSOR.SavedIcon = UserInputService.MouseIconEnabled end
-        setMouseState(TOKENS.CursorBehavior, TOKENS.CursorIconEnabled)
-        if not CURSOR.Loop then
-            CURSOR.Loop = RunService.RenderStepped:Connect(function()
-                if anyVisibleWindow() then
-                    setMouseState(TOKENS.CursorBehavior, TOKENS.CursorIconEnabled)
-                end
-            end)
-        end
-        return
-    end
-
+    -- don't mess with cursor/shiftlock; let the game control it
     if CURSOR.Loop then
         local loop = CURSOR.Loop
         CURSOR.Loop = nil
         pcall(function() loop:Disconnect() end)
     end
-    if CURSOR.SavedBehavior ~= nil then
-        setMouseState(CURSOR.SavedBehavior, CURSOR.SavedIcon)
-        CURSOR.SavedBehavior = nil
-        CURSOR.SavedIcon = nil
-    end
+    CURSOR.SavedBehavior = nil
+    CURSOR.SavedIcon = nil
+    CURSOR.SavedShiftLock = nil
 end
 
 function Teazy:CreateWindow(opts)
@@ -435,6 +421,27 @@ function Teazy:CreateWindow(opts)
             if dropdown.Close then pcall(dropdown.Close) end
         end
     end
+
+    track(UserInputService.InputBegan:Connect(function(input, processed)
+        if destroyed then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local pos = input.Position
+        for _, dropdown in ipairs(window.Dropdowns) do
+            if dropdown.List and dropdown.List.Visible then
+                local inButton = false
+                local inList = false
+                pcall(function()
+                    local bp, bs = dropdown.Button.AbsolutePosition, dropdown.Button.AbsoluteSize
+                    inButton = pos.X >= bp.X and pos.X <= (bp.X + bs.X) and pos.Y >= bp.Y and pos.Y <= (bp.Y + bs.Y)
+                    local lp2, ls = dropdown.List.AbsolutePosition, dropdown.List.AbsoluteSize
+                    inList = pos.X >= lp2.X and pos.X <= (lp2.X + ls.X) and pos.Y >= lp2.Y and pos.Y <= (lp2.Y + ls.Y)
+                end)
+                if (not inButton) and (not inList) then
+                    pcall(function() dropdown.Close() end)
+                end
+            end
+        end
+    end))
 
     local function setOpen(value)
         if destroyed then return end
@@ -1975,10 +1982,13 @@ end
 function Teazy:ReadModuleSource(spec)
     if type(spec.Source) == "string" then return spec.Source end
     if type(spec.Source) == "function" then return spec.Source(spec) end
-    if type(spec.Url) == "string" then
+    if type(spec.File) == "string" and spec.File ~= "" then
+        return Teazy.Sources.file(spec.File)
+    end
+    if type(spec.Url) == "string" and spec.Url ~= "" then
         return Teazy.Sources.http(spec.Url)
     end
-    error("TeazyGui: module " .. tostring(spec.Id) .. " has no Url", 2)
+    error("TeazyGui: module " .. tostring(spec.Id) .. " has no source", 2)
 end
 
 function Teazy:LoadModuleSource(source, chunkName, ctx)
@@ -2088,11 +2098,21 @@ local WORKSPACE_ROOT = "C:\\Users\\Maksim Pro 67\\AppData\\Local\\Real\\workspac
 Teazy.Modules = {
     {
         Id = "snipeforanimal",
-        Tab = "Snipe For Animals",
+        Tab = "Snipe For Animal",
         PlaceIds = { 134649509355224 },
         GameIds = { 10776692342 },
         Url = "https://raw.githubusercontent.com/Dyinka/bullshit/refs/heads/main/SNIPEFORANIMALS.BULLSHT",
         BackgroundImage = "rbxthumb://type=GameIcon&id=10776692342&w=150&h=150",
+        BackgroundImageTransparency = 0.35,
+        AutoStart = true,
+    },
+    {
+        Id = "raiseafloppa2",
+        Tab = "Raise A Floppa 2",
+        PlaceIds = { 9772878203 },
+        GameIds = { 3620011279 },
+        Url = "https://raw.githubusercontent.com/Dyinka/bullshit/refs/heads/main/RAISEAFLOPPA2.BULLSHT",
+        BackgroundImage = "rbxthumb://type=GameIcon&id=3620011279&w=150&h=150",
         BackgroundImageTransparency = 0.35,
         AutoStart = true,
     },
@@ -2117,19 +2137,191 @@ do
     end
 end
 
-getgenv().__teazy_lib = Teazy
+if type(reloadState) ~= "table" then
+    reloadState = {}
+end
+if type(reloadState.onCleanup) ~= "function" then
+    local cbs = {}
+    function reloadState.onCleanup(fn)
+        if type(fn) == "function" then table.insert(cbs, fn) end
+    end
+    function reloadState.__runCleanup()
+        for i = #cbs, 1, -1 do
+            pcall(cbs[i])
+        end
+        table.clear(cbs)
+    end
+end
+
+do
+    local Players = game:GetService("Players")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local lp = Players.LocalPlayer
+    local moveState = {
+        walkSpeed = 16,
+        jumpPower = 50,
+        jumpHeight = 7.2,
+        noclip = false,
+        fly = false,
+        flySpeed = 60,
+    }
+
+    local function hum()
+        local c = lp and lp.Character
+        return c and c:FindFirstChildOfClass("Humanoid")
+    end
+    local function hrp()
+        local c = lp and lp.Character
+        return c and c:FindFirstChild("HumanoidRootPart")
+    end
+
+    local function applyMove()
+        local h = hum()
+        if not h then return end
+        pcall(function() h.UseJumpPower = true end)
+        pcall(function() h.WalkSpeed = moveState.walkSpeed end)
+        pcall(function() h.JumpPower = moveState.jumpPower end)
+        pcall(function() h.JumpHeight = moveState.jumpHeight end)
+    end
+
+    local noclipConn
+    local flyConn
+    local flyBV
+    local flyBG
+
+    local function setNoClip(on)
+        moveState.noclip = on and true or false
+        if noclipConn then pcall(function() noclipConn:Disconnect() end) noclipConn = nil end
+        if moveState.noclip then
+            noclipConn = RunService.Stepped:Connect(function()
+                local c = lp and lp.Character
+                if not c then return end
+                for _,p in ipairs(c:GetDescendants()) do
+                    if p:IsA("BasePart") then
+                        p.CanCollide = false
+                    end
+                end
+            end)
+        end
+    end
+
+    local function stopFly()
+        if flyConn then pcall(function() flyConn:Disconnect() end) flyConn = nil end
+        if flyBV then pcall(function() flyBV:Destroy() end) flyBV = nil end
+        if flyBG then pcall(function() flyBG:Destroy() end) flyBG = nil end
+        local h = hum()
+        if h then pcall(function() h.PlatformStand = false end) end
+    end
+
+    local function setFly(on)
+        moveState.fly = on and true or false
+        stopFly()
+        if not moveState.fly then return end
+        flyConn = RunService.RenderStepped:Connect(function()
+            local h = hum()
+            local root = hrp()
+            if not h or not root then return end
+            if not flyBV or not flyBV.Parent then
+                flyBV = Instance.new("BodyVelocity")
+                flyBV.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+                flyBV.Velocity = Vector3.zero
+                flyBV.Parent = root
+            end
+            if not flyBG or not flyBG.Parent then
+                flyBG = Instance.new("BodyGyro")
+                flyBG.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+                flyBG.P = 9e4
+                flyBG.Parent = root
+            end
+            h.PlatformStand = true
+            local cam = workspace.CurrentCamera
+            local move = Vector3.zero
+            local function down(k) return UserInputService:IsKeyDown(k) end
+            if down(Enum.KeyCode.W) then move += cam.CFrame.LookVector end
+            if down(Enum.KeyCode.S) then move -= cam.CFrame.LookVector end
+            if down(Enum.KeyCode.A) then move -= cam.CFrame.RightVector end
+            if down(Enum.KeyCode.D) then move += cam.CFrame.RightVector end
+            if down(Enum.KeyCode.Space) then move += Vector3.new(0,1,0) end
+            if down(Enum.KeyCode.LeftControl) or down(Enum.KeyCode.LeftShift) then move += Vector3.new(0,-1,0) end
+            if move.Magnitude > 0 then
+                move = move.Unit * (moveState.flySpeed or 60)
+            end
+            flyBV.Velocity = move
+            flyBG.CFrame = cam.CFrame
+        end)
+    end
+
+    mainTab:Slider("Walk Speed", 16, 250, 16, function(v)
+        moveState.walkSpeed = tonumber(v) or 16
+        applyMove()
+    end)
+    mainTab:Slider("Jump Power", 50, 300, 50, function(v)
+        moveState.jumpPower = tonumber(v) or 50
+        moveState.jumpHeight = (tonumber(v) or 50) / 7
+        applyMove()
+    end)
+    mainTab:Toggle("No Clip", false, function(v) setNoClip(v) end)
+    mainTab:Toggle("Fly", false, function(v) setFly(v) end)
+
+    local antiAfkConn
+    local antiAfkOn = false
+    mainTab:Toggle("Anti AFK", false, function(v)
+        antiAfkOn = v and true or false
+        if antiAfkConn then pcall(function() antiAfkConn:Disconnect() end) antiAfkConn = nil end
+        if antiAfkOn then
+            local vu = game:GetService("VirtualUser")
+            antiAfkConn = lp.Idled:Connect(function()
+                pcall(function()
+                    vu:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+                    task.wait(0.05)
+                    vu:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+                end)
+            end)
+        end
+    end)
+
+    RunService.RenderStepped:Connect(function()
+        if not moveState.fly then
+            applyMove()
+        end
+    end)
+
+    if type(reloadState.onCleanup) == "function" then
+        reloadState.onCleanup(function()
+            setNoClip(false)
+            setFly(false)
+            antiAfkOn = false
+            if antiAfkConn then pcall(function() antiAfkConn:Disconnect() end) antiAfkConn = nil end
+        end)
+    end
+end
+
+local gg = (type(getgenv) == "function" and getgenv()) or _G
+if gg.__TEAZY_MAIN and gg.__TEAZY_MAIN.Destroy then
+    pcall(function() gg.__TEAZY_MAIN:Destroy() end)
+end
+gg.__teazy_lib = Teazy
 
 local loadedModules = Teazy:LoadPlaceModules(demoWindow, {
     STATE = reloadState,
     WindowTitle = "TEAZEE",
 })
 
-if demoWindow and type(reloadState) == "table" and type(reloadState.onCleanup) == "function" then
-    reloadState.onCleanup(function()
-        if demoWindow and demoWindow.Destroy then
-            pcall(function() demoWindow:Destroy() end)
+gg.__TEAZY_MAIN = demoWindow
+
+if demoWindow then
+    local oldDestroy = demoWindow.Destroy
+    demoWindow.Destroy = function(...)
+        pcall(function()
+            if type(reloadState.__runCleanup) == "function" then
+                reloadState.__runCleanup()
+            end
+        end)
+        if type(oldDestroy) == "function" then
+            return oldDestroy(...)
         end
-    end)
+    end
 end
 
 return Teazy
