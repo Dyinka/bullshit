@@ -1019,7 +1019,7 @@ function M.Attach(arg1, arg2)
         end
     end)
 
-    tab:Label("Gardening")
+    tab:Label("Garden")
     tab:Toggle("Auto Collect Seeds", false, function(v) state.autoSeeds = v and true or false end)
     tab:MultiDropdown("Seed Trash", {"Catnip Seed","Mushroom Seed","Beanstalk Seed","Other Seeds"}, {}, function(list)
         local picked = {}
