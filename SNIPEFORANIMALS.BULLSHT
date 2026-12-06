@@ -666,9 +666,11 @@ function AutoTapX2.ClearHuntCutscene()
                 local id = ""
                 pcall(function() id = string.lower(tostring(tr.Animation and tr.Animation.AnimationId or "")) end)
                 local isLocomotion = n:find("walk") or n:find("run") or n:find("idle") or n:find("jump") or n:find("fall") or n:find("climb") or n:find("swim")
-                local isWeapon = n:find("scope") or n:find("shot") or n:find("aim") or n:find("raise") or n:find("snipe") or n:find("gun") or n:find("fire") or n:find("reload") or n:find("hold") or n:find("equip")
+                local isWeapon = (AutoTapX2._isSnipeAnimationName and (AutoTapX2._isSnipeAnimationName(n) or AutoTapX2._isSnipeAnimationName(id)))
+                    or n:find("scope") or n:find("shot") or n:find("aim") or n:find("raise") or n:find("snipe") or n:find("gun") or n:find("fire") or n:find("reload") or n:find("hold") or n:find("equip") or n:find("throw")
                 if (not isLocomotion) and (isWeapon or n == "" or n == "animation") then
                     pcall(function() tr:Stop(0) end)
+                    pcall(function() tr:Destroy() end)
                 end
             end
         end)
@@ -1174,8 +1176,18 @@ function AutoTapX2.TryQuestCompleteActions()
     -- Always keep Train quest progressing (passive) when present.
     for _, q in ipairs(incomplete) do
         if AutoTapX2._questIsTrain(q.slot) then
-            pcall(function() AutoTapX2.TryAutoTrain() end)
-            AutoTapX2.LastBountyAction = "Quest train: " .. tostring(q.got) .. "/" .. tostring(q.goal)
+            local okT, errT = pcall(function() return AutoTapX2.TryAutoTrain(true) end)
+            local teleported = (okT and errT == true) or (AutoTapX2.LastTrainAction == "teleported to AfkStation") or (AutoTapX2.LastTrainAction == "already training")
+            AutoTapX2.LastBountyAction = "Quest train: " .. tostring(q.got) .. "/" .. tostring(q.goal) .. " (" .. tostring(AutoTapX2.LastTrainAction or "train") .. ")"
+            if not okT then
+                AutoTapX2.LastBountyError = tostring(errT)
+            elseif AutoTapX2.LastTrainError and AutoTapX2.LastTrainError ~= "" then
+                AutoTapX2.LastBountyError = tostring(AutoTapX2.LastTrainError)
+            end
+            -- If we are training / just teleported to AFK station, don't immediately do farm shots that move us away.
+            if teleported then
+                return true
+            end
             did = true
             break
         end
@@ -1203,8 +1215,8 @@ function AutoTapX2.TryQuestCompleteActions()
             -- try next quest this tick
         elseif AutoTapX2._questNeedsRange(slot) then
             -- Earn/range quests progress from training/range gains; ensure train is active.
-            pcall(function() AutoTapX2.TryAutoTrain() end)
-            AutoTapX2.LastBountyAction = "Quest earn range: " .. tostring(q.got) .. "/" .. tostring(q.goal) .. " (training)"
+            pcall(function() AutoTapX2.TryAutoTrain(true) end)
+            AutoTapX2.LastBountyAction = "Quest earn range: " .. tostring(q.got) .. "/" .. tostring(q.goal) .. " (" .. tostring(AutoTapX2.LastTrainAction or "training") .. ")"
             return true
         end
     end
@@ -1443,8 +1455,10 @@ function AutoTapX2.GetMyAfkStation()
     return nil
 end
 
-function AutoTapX2.TryAutoTrain()
-    if not AutoTapX2._canRunTrainNow() then return end
+function AutoTapX2.TryAutoTrain(forceQuest)
+    if not forceQuest then
+        if not AutoTapX2._canRunTrainNow() then return end
+    end
     local lp = Players.LocalPlayer
     if not lp then return end
     local now = os.clock()
@@ -1452,13 +1466,13 @@ function AutoTapX2.TryAutoTrain()
     if lp:GetAttribute("AfkTraining") == true then
         AutoTapX2.LastTrainAction = "already training"
         AutoTapX2._lastTrainAt = now
-        return
+        return true
     end
     local station = AutoTapX2.GetMyAfkStation()
     local hrp = AutoTapX2.GetHRP()
     if not station or not hrp then
         AutoTapX2.LastTrainError = "no station/hrp"
-        return
+        return false, "no station/hrp"
     end
     local target = nil
     local zone = station:FindFirstChild("Zone")
@@ -1473,14 +1487,20 @@ function AutoTapX2.TryAutoTrain()
             if okP then target = pivot + Vector3.new(0, 0, 4) end
         end
     end
+    if not target then
+        -- fallback: teleport to station model pivot
+        local okP2, pivot2 = pcall(function() return station:GetPivot() end)
+        if okP2 and pivot2 then target = pivot2 + Vector3.new(0, 4, 0) end
+    end
     if target then
         pcall(function() hrp.CFrame = target end)
         AutoTapX2.LastTrainAction = "teleported to AfkStation"
         AutoTapX2.LastTrainError = nil
-    else
-        AutoTapX2.LastTrainError = "no station target"
+        AutoTapX2._lastTrainAt = now
+        return true
     end
-    AutoTapX2._lastTrainAt = os.clock()
+    AutoTapX2.LastTrainError = "no station target"
+    return false, "no station target"
 end
 
 function AutoTapX2.TryAutoFarm()
@@ -1975,8 +1995,34 @@ function AutoTapX2.Stop()
     return true
 end
 
+function AutoTapX2._isSnipeAnimationName(nameOrId)
+    local n = string.lower(tostring(nameOrId or ""))
+    if n == "" then return false end
+    -- Snipe/weapon related animation names/ids keywords.
+    return n:find("scope", 1, true) ~= nil
+        or n:find("shot", 1, true) ~= nil
+        or n:find("snipe", 1, true) ~= nil
+        or n:find("gun", 1, true) ~= nil
+        or n:find("rifle", 1, true) ~= nil
+        or n:find("aim", 1, true) ~= nil
+        or n:find("fire", 1, true) ~= nil
+        or n:find("reload", 1, true) ~= nil
+        or n:find("throw", 1, true) ~= nil
+        or n:find("equip", 1, true) ~= nil
+        or n:find("unequip", 1, true) ~= nil
+        or n:find("holster", 1, true) ~= nil
+        or n:find("raise", 1, true) ~= nil
+        or n:find("lower", 1, true) ~= nil
+        or n:find("hold", 1, true) ~= nil
+        or n:find("shoot", 1, true) ~= nil
+        or n:find("bullet", 1, true) ~= nil
+end
+
 function AutoTapX2._needsVisualSuppression()
-    return (AutoTapX2.AutoFarm == true) or (AutoTapX2.AutoEventFarm == true and AutoTapX2.HasFrostEvent())
+    -- Suppress snipe/weapon/cutscene visuals when any animal-sniping automation is active.
+    return (AutoTapX2.AutoFarm == true)
+        or (AutoTapX2.AutoEventFarm == true)
+        or (AutoTapX2.AutoBountyQuests == true)
 end
 
 function AutoTapX2._ensureVisualSuppression()
@@ -2029,6 +2075,68 @@ function AutoTapX2.InstallAnimationHooks()
             return orig(...)
         end
         AutoTapX2._hookedShotCutscene = true
+    end
+
+    local function hookAnimator(animator)
+        if not animator or AutoTapX2._hookedAnimators and AutoTapX2._hookedAnimators[animator] then return end
+        AutoTapX2._hookedAnimators = AutoTapX2._hookedAnimators or {}
+        AutoTapX2._hookedAnimators[animator] = true
+        pcall(function()
+            local conn = animator.AnimationPlayed:Connect(function(tr)
+                if not (AutoTapX2._needsVisualSuppression and AutoTapX2._needsVisualSuppression()) then return end
+                local n = ""
+                local id = ""
+                pcall(function() n = string.lower(tostring(tr.Name or "")) end)
+                pcall(function() id = string.lower(tostring(tr.Animation and tr.Animation.AnimationId or "")) end)
+                local isLocomotion = n:find("walk") or n:find("run") or n:find("idle") or n:find("jump") or n:find("fall") or n:find("climb") or n:find("swim")
+                local isWeapon = (AutoTapX2._isSnipeAnimationName and (AutoTapX2._isSnipeAnimationName(n) or AutoTapX2._isSnipeAnimationName(id)))
+                    or n:find("scope") or n:find("shot") or n:find("aim") or n:find("raise") or n:find("snipe") or n:find("gun") or n:find("fire") or n:find("reload") or n:find("hold") or n:find("equip") or n:find("throw")
+                if (not isLocomotion) and (isWeapon or n == "" or n == "animation") then
+                    pcall(function() tr:Stop(0) end)
+                    pcall(function() tr:AdjustSpeed(0) end)
+                    pcall(function() tr:Destroy() end)
+                end
+            end)
+            AutoTapX2._animHookConns = AutoTapX2._animHookConns or {}
+            table.insert(AutoTapX2._animHookConns, conn)
+        end)
+    end
+
+    local function hookCharacter(char)
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then hookAnimator(animator) end
+        -- catch late animator
+        if char and not (AutoTapX2._charHooked and AutoTapX2._charHooked[char]) then
+            AutoTapX2._charHooked = AutoTapX2._charHooked or {}
+            AutoTapX2._charHooked[char] = true
+            pcall(function()
+                local c = char.DescendantAdded:Connect(function(d)
+                    if d and d:IsA("Animator") then
+                        hookAnimator(d)
+                    end
+                end)
+                AutoTapX2._animHookConns = AutoTapX2._animHookConns or {}
+                table.insert(AutoTapX2._animHookConns, c)
+            end)
+        end
+    end
+
+    local lp = Players.LocalPlayer
+    if lp then
+        if lp.Character then hookCharacter(lp.Character) end
+        if not AutoTapX2._charAddedHooked then
+            AutoTapX2._charAddedHooked = true
+            pcall(function()
+                local c = lp.CharacterAdded:Connect(function(char)
+                    task.wait(0.1)
+                    hookCharacter(char)
+                end)
+                AutoTapX2._animHookConns = AutoTapX2._animHookConns or {}
+                table.insert(AutoTapX2._animHookConns, c)
+            end)
+        end
     end
     local scope = safeClientModule("Scope")
     if scope and not AutoTapX2._hookedScope and type(scope.enter) == "function" then
