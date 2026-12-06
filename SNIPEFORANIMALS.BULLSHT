@@ -989,6 +989,163 @@ function AutoTapX2._sizeLabel(v)
     return tostring(v)
 end
 
+function AutoTapX2.GetActiveQuestSlots()
+    local lp = Players.LocalPlayer
+    if not lp then return nil end
+    local raw = lp:GetAttribute("DailyQuests")
+    if type(raw) ~= "string" or raw == "" then return nil end
+    local okJ, data = pcall(function() return game:GetService("HttpService"):JSONDecode(raw) end)
+    if not okJ or type(data) ~= "table" then return nil end
+    local slots = data.Slots
+    if type(slots) ~= "table" then return nil end
+    local claimed = tonumber(data.Claimed) or 0
+    local out = {}
+    for i, slot in ipairs(slots) do
+        if type(slot) == "table" then
+            local got = tonumber(slot.Got) or 0
+            local goal = tonumber(slot.Goal) or 0
+            local done = goal > 0 and got >= goal
+            local isClaimed = i <= claimed
+            out[#out+1] = {
+                index = i,
+                slot = slot,
+                got = got,
+                goal = goal,
+                done = done,
+                claimed = isClaimed,
+            }
+        end
+    end
+    return out, data, claimed
+end
+
+function AutoTapX2._questNeedsTarget(slot)
+    if type(slot) ~= "table" then return nil end
+    if slot.Id == "Target" and type(slot.Animal) == "string" and slot.Animal ~= "" then
+        return { animal = slot.Animal, stage = slot.Stage }
+    end
+    return nil
+end
+
+function AutoTapX2._questIsTrain(slot)
+    return type(slot) == "table" and slot.Id == "Train"
+end
+
+function AutoTapX2._herdMatchesQuestTarget(herd, target)
+    if type(herd) ~= "table" or type(target) ~= "table" then return false end
+    if target.animal and tostring(herd.name) ~= tostring(target.animal) then return false end
+    if target.stage and tostring(herd.stage) ~= tostring(target.stage) then return false end
+    return true
+end
+
+function AutoTapX2.TryQuestTargetShot(target)
+    if type(target) ~= "table" then return false, "no target" end
+    local lp = Players.LocalPlayer
+    if not lp then return false, "no player" end
+    local herds = AutoTapX2.GetHerdModels()
+    if #herds == 0 then return false, "no herds" end
+
+    local ScopeReach = AutoTapX2._scopeReach
+    if ScopeReach == nil then
+        ScopeReach = safeRequire({"Shared", "ScopeReach"}) or false
+        AutoTapX2._scopeReach = ScopeReach
+    end
+    if ScopeReach == false then ScopeReach = nil end
+
+    local best = nil
+    for _, h in ipairs(herds) do
+        if AutoTapX2._herdMatchesQuestTarget(h, target) then
+            local pos = nil
+            pcall(function() pos = h.model and h.model:GetPivot().Position end)
+            local z = pos and pos.Z or 99999
+            local inRange = true
+            if ScopeReach and ScopeReach.canShoot and pos then
+                local okR, r = pcall(function() return ScopeReach.canShoot(lp, z) end)
+                if okR then inRange = (r == true) end
+            end
+            if inRange then
+                if (not best) or z < best.z then
+                    best = {h=h, z=z}
+                end
+            end
+        end
+    end
+
+    if not best then
+        return false, "no matching target herd in range (" .. tostring(target.animal) .. " @ " .. tostring(target.stage) .. ")"
+    end
+
+    local ok, err = AutoTapX2.TryBountyShot(best.h.herdId, "quest " .. tostring(target.animal) .. " @" .. tostring(target.stage), best.h.model)
+    if ok then
+        AutoTapX2.LastBountyAction = "Quest target shot: " .. tostring(target.animal) .. " @" .. tostring(target.stage)
+        AutoTapX2.LastBountyError = nil
+        return true
+    end
+    return false, err
+end
+
+function AutoTapX2.TryQuestCompleteActions()
+    local slots, data, claimed = AutoTapX2.GetActiveQuestSlots()
+    if type(slots) ~= "table" then return false, "no quest data" end
+
+    local did = false
+
+    -- 1) Train quests: teleport to AFK station (passive progress). Don't block other quest actions.
+    for _, q in ipairs(slots) do
+        if (not q.done) and AutoTapX2._questIsTrain(q.slot) then
+            pcall(function() AutoTapX2.TryAutoTrain() end)
+            AutoTapX2.LastBountyAction = "Quest: training (" .. tostring(q.got) .. "/" .. tostring(q.goal) .. ")"
+            did = true
+            break
+        end
+    end
+
+    -- 2) Target quests: shoot exact animal in stage (high-value, specific).
+    for _, q in ipairs(slots) do
+        if not q.done then
+            local target = AutoTapX2._questNeedsTarget(q.slot)
+            if target then
+                local ok, err = AutoTapX2.TryQuestTargetShot(target)
+                if ok then
+                    return true
+                end
+                AutoTapX2.LastBountyAction = "Quest target: " .. tostring(target.animal) .. " @" .. tostring(target.stage) .. " (" .. tostring(q.got) .. "/" .. tostring(q.goal) .. ")"
+                AutoTapX2.LastBountyError = tostring(err)
+                -- fallthrough; maybe generic farm can still progress other quests
+            end
+        end
+    end
+
+    -- 3) Generic progress for other quest types (Snipe/Kinds/Tier/Size/Mutation/BigMutated etc.)
+    -- We can't reliably detect mutation from herd attributes, but normal farming progresses many quest types.
+    for _, q in ipairs(slots) do
+        if not q.done then
+            local id = tostring(q.slot.Id or "")
+            if id ~= "Train" and id ~= "Target" then
+                if type(AutoTapX2.TryAutoFarm) == "function" then
+                    local prevCan = AutoTapX2._canRunFarmNow
+                    local prevIndex = AutoTapX2.AutoIndex
+                    local prevFarm = AutoTapX2.AutoFarm
+                    -- allow one farm attempt for quest completion even if farm toggle is off
+                    AutoTapX2.AutoFarm = true
+                    AutoTapX2._canRunFarmNow = function() return true end
+                    local okF, errF = pcall(function() AutoTapX2.TryAutoFarm() end)
+                    AutoTapX2._canRunFarmNow = prevCan
+                    AutoTapX2.AutoIndex = prevIndex
+                    AutoTapX2.AutoFarm = prevFarm
+                    if not okF then
+                        AutoTapX2.LastBountyError = tostring(errF)
+                    end
+                    return true
+                end
+            end
+        end
+    end
+
+    if did then return true end
+    return false, "no incomplete quests"
+end
+
 function AutoTapX2.TryAutoBountyQuests()
     if not AutoTapX2.AutoBountyQuests then return end
     local now = os.clock()
@@ -1015,6 +1172,9 @@ function AutoTapX2.TryAutoBountyQuests()
         AutoTapX2.LastBountyAction = "No slots"
         return
     end
+
+    -- Drive quest completion (train/target/generic farm) before claiming.
+    pcall(function() AutoTapX2.TryQuestCompleteActions() end)
 
     local rem = ReplicatedStorage:FindFirstChild("Remotes")
     local bounty = rem and rem:FindFirstChild("Bounty")
