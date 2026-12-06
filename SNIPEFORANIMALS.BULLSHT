@@ -1019,6 +1019,49 @@ function AutoTapX2.GetActiveQuestSlots()
     return out, data, claimed
 end
 
+function AutoTapX2.GetQuestStatus()
+    local slots, data, claimed = AutoTapX2.GetActiveQuestSlots()
+    if type(slots) ~= "table" then
+        return { ok = false, reason = "no quest data" }
+    end
+    local total = #slots
+    local doneCount = 0
+    local claimedCount = 0
+    local lines = {}
+    local details = {}
+    for _, q in ipairs(slots) do
+        if q.done then doneCount += 1 end
+        if q.claimed then claimedCount += 1 end
+        local status = q.claimed and "CLAIMED" or (q.done and "DONE_NOT_CLAIMED" or "IN_PROGRESS")
+        local line = "#" .. tostring(q.index) .. " " .. tostring((q.slot and q.slot.Id) or "?") .. " " .. tostring(q.got) .. "/" .. tostring(q.goal) .. " [" .. status .. "]"
+        lines[#lines+1] = line
+        details[#details+1] = {
+            index = q.index,
+            id = tostring((q.slot and q.slot.Id) or "?"),
+            got = q.got,
+            goal = q.goal,
+            done = q.done == true,
+            claimed = q.claimed == true,
+            collected = q.claimed == true,
+            status = status,
+        }
+    end
+    local allDone = (total > 0 and doneCount >= total)
+    local allClaimed = (total > 0 and claimedCount >= total)
+    return {
+        ok = true,
+        total = total,
+        doneCount = doneCount,
+        claimedCount = claimedCount,
+        allDone = allDone,
+        allClaimed = allClaimed,
+        allCollected = allClaimed,
+        lines = lines,
+        details = details,
+        summary = tostring(doneCount) .. "/" .. tostring(total) .. " done, " .. tostring(claimedCount) .. "/" .. tostring(total) .. " collected",
+    }
+end
+
 function AutoTapX2._questNeedsTarget(slot)
     if type(slot) ~= "table" then return nil end
     if slot.Id == "Target" and type(slot.Animal) == "string" and slot.Animal ~= "" then
@@ -1029,6 +1072,10 @@ end
 
 function AutoTapX2._questIsTrain(slot)
     return type(slot) == "table" and slot.Id == "Train"
+end
+
+function AutoTapX2._questNeedsRange(slot)
+    return type(slot) == "table" and slot.Id == "Earn"
 end
 
 function AutoTapX2._herdMatchesQuestTarget(herd, target)
@@ -1084,66 +1131,111 @@ function AutoTapX2.TryQuestTargetShot(target)
     return false, err
 end
 
+function AutoTapX2._questActionLabel(slot)
+    if type(slot) ~= "table" then return "unknown" end
+    local id = tostring(slot.Id or "?")
+    if id == "Target" then
+        return "Target " .. tostring(slot.Animal or "?") .. "@" .. tostring(slot.Stage or "?")
+    end
+    if id == "Train" then
+        return "Train " .. tostring(slot.Goal or "?")
+    end
+    if id == "Earn" then
+        return "Earn Range " .. tostring(slot.Goal or "?")
+    end
+    if id == "BigMutated" then
+        return "BigMutated " .. tostring(slot.Mutation or "?") .. " size>=" .. tostring(slot.Size or "?")
+    end
+    if id == "Tier" then
+        return "Tier " .. tostring(slot.Tier or slot.Goal or "?")
+    end
+    if id == "Kinds" then
+        return "Kinds " .. tostring(slot.Goal or "?")
+    end
+    if id == "Snipe" then
+        return "Snipe " .. tostring(slot.Goal or "?")
+    end
+    return id .. " " .. tostring(slot.Goal or "")
+end
+
 function AutoTapX2.TryQuestCompleteActions()
-    local slots, data, claimed = AutoTapX2.GetActiveQuestSlots()
+    local slots = AutoTapX2.GetActiveQuestSlots()
     if type(slots) ~= "table" then return false, "no quest data" end
 
     local did = false
-
-    -- 1) Train quests: teleport to AFK station (passive progress). Don't block other quest actions.
+    local incomplete = {}
     for _, q in ipairs(slots) do
-        if (not q.done) and AutoTapX2._questIsTrain(q.slot) then
+        if (not q.done) and (not q.claimed) then
+            incomplete[#incomplete+1] = q
+        end
+    end
+    if #incomplete == 0 then return false, "no incomplete quests" end
+
+    -- Always keep Train quest progressing (passive) when present.
+    for _, q in ipairs(incomplete) do
+        if AutoTapX2._questIsTrain(q.slot) then
             pcall(function() AutoTapX2.TryAutoTrain() end)
-            AutoTapX2.LastBountyAction = "Quest: training (" .. tostring(q.got) .. "/" .. tostring(q.goal) .. ")"
+            AutoTapX2.LastBountyAction = "Quest train: " .. tostring(q.got) .. "/" .. tostring(q.goal)
             did = true
             break
         end
     end
 
-    -- 2) Target quests: shoot exact animal in stage (high-value, specific).
-    for _, q in ipairs(slots) do
-        if not q.done then
-            local target = AutoTapX2._questNeedsTarget(q.slot)
-            if target then
-                local ok, err = AutoTapX2.TryQuestTargetShot(target)
-                if ok then
-                    return true
-                end
-                AutoTapX2.LastBountyAction = "Quest target: " .. tostring(target.animal) .. " @" .. tostring(target.stage) .. " (" .. tostring(q.got) .. "/" .. tostring(q.goal) .. ")"
-                AutoTapX2.LastBountyError = tostring(err)
-                -- fallthrough; maybe generic farm can still progress other quests
-            end
+    -- Rotate through incomplete quests so every quest gets attention.
+    local cursor = tonumber(AutoTapX2._questActionCursor) or 0
+    local startIdx = (cursor % #incomplete) + 1
+    AutoTapX2._questActionCursor = startIdx
+    local ordered = {}
+    for i = 0, #incomplete - 1 do
+        local idx = ((startIdx - 1 + i) % #incomplete) + 1
+        ordered[#ordered+1] = incomplete[idx]
+    end
+
+    -- Pass 1: explicit quest handlers (Target / Earn).
+    for _, q in ipairs(ordered) do
+        local slot = q.slot
+        local target = AutoTapX2._questNeedsTarget(slot)
+        if target then
+            local ok, err = AutoTapX2.TryQuestTargetShot(target)
+            if ok then return true end
+            AutoTapX2.LastBountyAction = "Quest target: " .. tostring(target.animal) .. " @" .. tostring(target.stage) .. " (" .. tostring(q.got) .. "/" .. tostring(q.goal) .. ")"
+            AutoTapX2.LastBountyError = tostring(err)
+            -- try next quest this tick
+        elseif AutoTapX2._questNeedsRange(slot) then
+            -- Earn/range quests progress from training/range gains; ensure train is active.
+            pcall(function() AutoTapX2.TryAutoTrain() end)
+            AutoTapX2.LastBountyAction = "Quest earn range: " .. tostring(q.got) .. "/" .. tostring(q.goal) .. " (training)"
+            return true
         end
     end
 
-    -- 3) Generic progress for other quest types (Snipe/Kinds/Tier/Size/Mutation/BigMutated etc.)
-    -- We can't reliably detect mutation from herd attributes, but normal farming progresses many quest types.
-    for _, q in ipairs(slots) do
-        if not q.done then
-            local id = tostring(q.slot.Id or "")
-            if id ~= "Train" and id ~= "Target" then
-                if type(AutoTapX2.TryAutoFarm) == "function" then
-                    local prevCan = AutoTapX2._canRunFarmNow
-                    local prevIndex = AutoTapX2.AutoIndex
-                    local prevFarm = AutoTapX2.AutoFarm
-                    -- allow one farm attempt for quest completion even if farm toggle is off
-                    AutoTapX2.AutoFarm = true
-                    AutoTapX2._canRunFarmNow = function() return true end
-                    local okF, errF = pcall(function() AutoTapX2.TryAutoFarm() end)
-                    AutoTapX2._canRunFarmNow = prevCan
-                    AutoTapX2.AutoIndex = prevIndex
-                    AutoTapX2.AutoFarm = prevFarm
-                    if not okF then
-                        AutoTapX2.LastBountyError = tostring(errF)
-                    end
-                    return true
+    -- Pass 2: generic farmable quests (Snipe/Kinds/Tier/Size/Mutation/BigMutated etc.).
+    -- We inspect each quest and pick one to work on this tick; actual shot uses normal farm logic.
+    for _, q in ipairs(ordered) do
+        local slot = q.slot
+        local id = tostring(slot.Id or "")
+        if id ~= "Train" and not AutoTapX2._questNeedsTarget(slot) and not AutoTapX2._questNeedsRange(slot) then
+            if type(AutoTapX2.TryAutoFarm) == "function" then
+                local prevCan = AutoTapX2._canRunFarmNow
+                local prevIndex = AutoTapX2.AutoIndex
+                local prevFarm = AutoTapX2.AutoFarm
+                AutoTapX2.AutoFarm = true
+                AutoTapX2._canRunFarmNow = function() return true end
+                local okF, errF = pcall(function() AutoTapX2.TryAutoFarm() end)
+                AutoTapX2._canRunFarmNow = prevCan
+                AutoTapX2.AutoIndex = prevIndex
+                AutoTapX2.AutoFarm = prevFarm
+                if not okF then
+                    AutoTapX2.LastBountyError = tostring(errF)
                 end
+                AutoTapX2.LastBountyAction = "Quest farm: " .. AutoTapX2._questActionLabel(slot) .. " (" .. tostring(q.got) .. "/" .. tostring(q.goal) .. ")"
+                return true
             end
         end
     end
 
     if did then return true end
-    return false, "no incomplete quests"
+    return false, "no actionable quest progress this tick"
 end
 
 function AutoTapX2.TryAutoBountyQuests()
@@ -1173,55 +1265,103 @@ function AutoTapX2.TryAutoBountyQuests()
         return
     end
 
-    -- Drive quest completion (train/target/generic farm) before claiming.
-    pcall(function() AutoTapX2.TryQuestCompleteActions() end)
-
-    local rem = ReplicatedStorage:FindFirstChild("Remotes")
-    local bounty = rem and rem:FindFirstChild("Bounty")
-    if not bounty then
-        AutoTapX2.LastBountyError = "Bounty remote missing"
+    local rem = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+    local BountyRemote = rem and rem:FindFirstChild("Bounty")
+    if not BountyRemote then
+        AutoTapX2.LastBountyError = "Bounty remote not found"
+        -- still try to progress quests even if reward remote missing
+        pcall(function() AutoTapX2.TryQuestCompleteActions() end)
         return
     end
 
-    local did = false
+    -- 1) Collect all completed rewards first (all slots that are done but not claimed).
+    local doneCount = 0
+    local claimedNow = 0
     for i, slot in ipairs(slots) do
         if type(slot) == "table" then
             local got = tonumber(slot.Got) or 0
             local goal = tonumber(slot.Goal) or 0
             local done = goal > 0 and got >= goal
             local isClaimed = i <= claimed
-            if done and not isClaimed then
-                local okF, errF = pcall(function() bounty:FireServer("Reward", i) end)
-                if okF then
-                    AutoTapX2.BountyClaims = (tonumber(AutoTapX2.BountyClaims) or 0) + 1
-                    AutoTapX2.LastBountyAction = "Claimed quest " .. tostring(i)
-                    AutoTapX2.LastBountyError = nil
-                    did = true
+            if done then doneCount += 1 end
+            if done and (not isClaimed) then
+                local beforeClaimed = claimed
+                local okFire, errFire = pcall(function()
+                    BountyRemote:FireServer("Reward", i)
+                end)
+                if okFire then
+                    task.wait(0.15)
+                    local rawCheck = lp:GetAttribute("DailyQuests")
+                    local newClaimed = beforeClaimed
+                    if type(rawCheck) == "string" and rawCheck ~= "" then
+                        local okJc, dc = pcall(function() return HttpService:JSONDecode(rawCheck) end)
+                        if okJc and type(dc) == "table" then
+                            newClaimed = tonumber(dc.Claimed) or beforeClaimed
+                            data = dc
+                            slots = dc.Slots or slots
+                        end
+                    end
+                    if newClaimed > beforeClaimed or i <= newClaimed then
+                        claimed = newClaimed
+                        claimedNow += (newClaimed - beforeClaimed)
+                        AutoTapX2.LastBountyAction = "Collected reward for quest " .. tostring(i)
+                        AutoTapX2.LastBountyError = nil
+                        AutoTapX2.BountyCount = (AutoTapX2.BountyCount or 0) + 1
+                    else
+                        AutoTapX2.LastBountyAction = "Tried to collect quest " .. tostring(i) .. " but server did not confirm (still not collected)"
+                        AutoTapX2.LastBountyError = "claim not confirmed by DailyQuests.Claimed"
+                    end
                 else
-                    AutoTapX2.LastBountyError = tostring(errF)
+                    AutoTapX2.LastBountyError = tostring(errFire)
                 end
-                task.wait(0.15)
             end
         end
     end
 
-    if not did then
-        local allDone = true
-        for _, slot in ipairs(slots) do
-            if type(slot) == "table" then
-                local got = tonumber(slot.Got) or 0
-                local goal = tonumber(slot.Goal) or 0
-                if not (goal > 0 and got >= goal) then allDone = false break end
+    -- Refresh quest state after claiming so completion logic sees up-to-date slots/claimed count.
+    if claimedNow > 0 then
+        local raw2 = lp:GetAttribute("DailyQuests")
+        if type(raw2) == "string" and raw2 ~= "" then
+            local okJ2, data2 = pcall(function() return HttpService:JSONDecode(raw2) end)
+            if okJ2 and type(data2) == "table" then
+                data = data2
+                slots = data2.Slots or slots
+                claimed = tonumber(data2.Claimed) or claimed
             end
         end
-        if claimed >= #slots and #slots > 0 then
-            AutoTapX2.LastBountyAction = "All claimed"
-        elseif allDone then
-            AutoTapX2.LastBountyAction = "Waiting for claim state"
+    end
+
+    -- 2) Drive quest completion (train/target/generic farm) for remaining incomplete quests.
+    pcall(function() AutoTapX2.TryQuestCompleteActions() end)
+
+    -- 3) Status when nothing to claim.
+    local st = AutoTapX2.GetQuestStatus()
+    AutoTapX2.LastBountyStatus = st
+    if claimedNow == 0 then
+        if st and st.ok then
+            AutoTapX2.LastBountyAction = (AutoTapX2.LastBountyAction or "") ~= "" and AutoTapX2.LastBountyAction or ("Quests: " .. st.summary)
+            if (AutoTapX2.LastBountyAction == nil or AutoTapX2.LastBountyAction == "") then
+                AutoTapX2.LastBountyAction = "Quests: " .. st.summary
+            end
+            -- keep detailed status visible
+            AutoTapX2.LastBountyError = AutoTapX2.LastBountyError
         else
-            AutoTapX2.LastBountyAction = "In progress (" .. tostring(claimed) .. "/" .. tostring(#slots) .. " claimed)"
+            local doneCount2 = 0
+            for i, slot in ipairs(slots or {}) do
+                if type(slot) == "table" then
+                    local got = tonumber(slot.Got) or 0
+                    local goal = tonumber(slot.Goal) or 0
+                    if goal > 0 and got >= goal then doneCount2 += 1 end
+                end
+            end
+            if AutoTapX2.LastBountyAction == nil or AutoTapX2.LastBountyAction == "" then
+                AutoTapX2.LastBountyAction = "No claimable quest (" .. tostring(doneCount2) .. "/" .. tostring(#(slots or {})) .. " done, claimed " .. tostring(claimed) .. ")"
+            end
         end
-        AutoTapX2.LastBountyError = nil
+    else
+        if st and st.ok then
+            AutoTapX2.LastBountyAction = "Claimed " .. tostring(claimedNow) .. " reward(s); " .. st.summary
+        end
     end
 end
 
