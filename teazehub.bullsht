@@ -2088,7 +2088,7 @@ local WORKSPACE_ROOT = "C:\\Users\\Maksim Pro 67\\AppData\\Local\\Real\\workspac
 Teazy.Modules = {
     {
         Id = "snipeforanimal",
-        Tab = "Snipe For Animal",
+        Tab = "Snipe For Animals",
         PlaceIds = { 134649509355224 },
         GameIds = { 10776692342 },
         Url = "https://raw.githubusercontent.com/Dyinka/bullshit/refs/heads/main/SNIPEFORANIMALS.BULLSHT",
