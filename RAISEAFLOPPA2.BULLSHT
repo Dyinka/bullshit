@@ -1,6 +1,3 @@
--- RaiseAFloppa2Module.lua
--- Raise a Floppa 2 tab module (local readfile). Live-verified IDs/remotes on 2026-12-06.
-
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
