@@ -1,0 +1,1627 @@
+-- RaiseAFloppa2Module.lua
+-- Raise a Floppa 2 tab module (local readfile). Live-verified IDs/remotes on 2026-12-06.
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local M = {}
+M.Version = "0.4.0"
+
+local lp = Players.LocalPlayer
+
+local function getEvent(name)
+    local ev = RS:FindFirstChild("Events")
+    if not ev then return nil end
+    local r = ev:FindFirstChild(name)
+    if r and r:IsA("RemoteEvent") then return r end
+    return nil
+end
+
+local function getMoney()
+    local p = lp
+    if not p then return nil end
+    local m = p:FindFirstChild("Money")
+    if m and (m:IsA("IntValue") or m:IsA("NumberValue")) then return tonumber(m.Value) end
+    return nil
+end
+
+local function getGold()
+    local p = lp
+    if not p then return nil end
+    local g = p:FindFirstChild("Gold")
+    if g and (g:IsA("IntValue") or g:IsA("NumberValue")) then return tonumber(g.Value) end
+    return nil
+end
+
+local function getChar()
+    local p = lp
+    if not p then return nil end
+    return p.Character
+end
+
+local function getHRP()
+    local ch = getChar()
+    return ch and ch:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum()
+    local ch = getChar()
+    return ch and ch:FindFirstChildOfClass("Humanoid")
+end
+
+local function getFloppa()
+    return Workspace:FindFirstChild("Floppa")
+end
+
+local function getHunger()
+    local f = getFloppa()
+    local cfg = f and f:FindFirstChild("Configuration")
+    local h = cfg and cfg:FindFirstChild("Hunger")
+    if h and (h:IsA("IntValue") or h:IsA("NumberValue")) then return tonumber(h.Value) end
+    return nil
+end
+
+local function getHappiness()
+    local f = getFloppa()
+    local cfg = f and f:FindFirstChild("Configuration")
+    local h = cfg and cfg:FindFirstChild("Happiness")
+    if h and (h:IsA("IntValue") or h:IsA("NumberValue")) then return tonumber(h.Value) end
+    return nil
+end
+
+local function getUnlocksFolder()
+    return Workspace:FindFirstChild("Unlocks")
+end
+
+local function isOwned(name)
+    local unlocks = getUnlocksFolder()
+    if not unlocks then return false end
+    return unlocks:FindFirstChild(name) ~= nil
+end
+
+local cachedInterwebsItems = nil
+local function getInterwebsItems()
+    if cachedInterwebsItems then return cachedInterwebsItems end
+    local ok, unlocks = pcall(function()
+        return require(RS:WaitForChild("Modules"):WaitForChild("Unlocks"))
+    end)
+    if not ok or type(unlocks) ~= "table" then return nil, "Unlocks module unavailable" end
+    local ti = unlocks["the_interwebs"]
+    if type(ti) ~= "table" then return nil, "the_interwebs list missing" end
+    local out = {}
+    for name, info in pairs(ti) do
+        if type(info) == "table" then
+            local oneTime = info["One Time Purchase"]
+            if oneTime == nil then oneTime = true end -- be safe
+            out[#out+1] = {
+                Name = tostring(info.Name or name),
+                Price = tonumber(info.Price),
+                Gold = info.Gold == true,
+                Item = info.Item == true,
+                Requirement = info.Requirement,
+                OneTime = oneTime == true,
+            }
+        elseif type(info) == "number" then
+            out[#out+1] = { Name = tostring(name), Price = info, Gold = false, Item = false, OneTime = true }
+        end
+    end
+    table.sort(out, function(a,b)
+        local pa = tonumber(a.Price) or math.huge
+        local pb = tonumber(b.Price) or math.huge
+        if pa == pb then return tostring(a.Name) < tostring(b.Name) end
+        return pa < pb
+    end)
+    cachedInterwebsItems = out
+    return out
+end
+
+local function requirementMet(req, unlocksFolder)
+    if req == nil then return true end
+    local unlocks = unlocksFolder or getUnlocksFolder()
+
+    local function owned(name)
+        if type(name) ~= "string" or name == "" then return true end
+        return unlocks ~= nil and unlocks:FindFirstChild(name) ~= nil
+    end
+
+    if type(req) == "string" then
+        return owned(req)
+    end
+    if type(req) ~= "table" then return true end
+
+    -- Common shape: { Unlock = "Cat Bed", Text = "Cat Bed Required" }
+    if type(req.Unlock) == "string" then
+        if not owned(req.Unlock) then return false end
+        return true
+    end
+    if type(req.Name) == "string" then
+        if not owned(req.Name) then return false end
+        return true
+    end
+    if type(req[1]) == "string" then
+        for _,v in ipairs(req) do
+            if type(v) == "string" then
+                if not owned(v) then return false end
+            elseif type(v) == "table" then
+                local n = v.Unlock or v.Name or v[1]
+                if type(n) == "string" and not owned(n) then return false end
+            end
+        end
+        return true
+    end
+
+    -- Fallback: only inspect explicit unlock/name keys, ignore Text/Description
+    for k,v in pairs(req) do
+        if type(k) == "string" and (k == "Unlock" or k == "Name" or k == "unlock" or k == "name") then
+            if type(v) == "string" and not owned(v) then return false end
+        elseif type(v) == "table" then
+            local n = v.Unlock or v.Name or v[1]
+            if type(n) == "string" and not owned(n) then return false end
+        end
+    end
+    return true
+end
+
+local function restoreCharControl()
+    local ch = getChar()
+    local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+    if hum then
+        pcall(function()
+            if hum.WalkSpeed == 0 then hum.WalkSpeed = 16 end
+            if hum.JumpPower == 0 then hum.JumpPower = 50 end
+        end)
+    end
+    local animator = hum and hum:FindFirstChildOfClass("Animator")
+    if animator then
+        for _,t in ipairs(animator:GetPlayingAnimationTracks()) do
+            local id = tostring(t.Animation and t.Animation.AnimationId or "")
+            if id:find("9597286040") then
+                pcall(function() t:Stop(0) end)
+            end
+        end
+    end
+end
+
+local function firePP(prompt)
+    if not prompt or not prompt:IsA("ProximityPrompt") then return false, "no prompt" end
+    local oldHold = prompt.HoldDuration
+    local oldDist = prompt.MaxActivationDistance
+    prompt.HoldDuration = 0
+    prompt.MaxActivationDistance = 1000
+    local ok, err = pcall(function()
+        fireproximityprompt(prompt)
+    end)
+    pcall(function()
+        prompt.HoldDuration = oldHold
+        prompt.MaxActivationDistance = oldDist
+    end)
+    return ok, err
+end
+
+local function firePPInstant(prompt)
+    local ok, err = firePP(prompt)
+    task.spawn(function()
+        for _ = 1, 10 do
+            restoreCharControl()
+            task.wait(0.05)
+        end
+    end)
+    restoreCharControl()
+    return ok, err
+end
+
+local function getFloppaPP()
+    local f = getFloppa()
+    local hrp = f and f:FindFirstChild("HumanoidRootPart")
+    return hrp and hrp:FindFirstChildOfClass("ProximityPrompt")
+end
+
+local function findFloppaFoodTool()
+    local ch = getChar()
+    local bp = lp and lp:FindFirstChild("Backpack")
+    if ch then
+        local t = ch:FindFirstChild("Floppa Food")
+        if t and t:IsA("Tool") then return t end
+    end
+    if bp then
+        local t = bp:FindFirstChild("Floppa Food")
+        if t and t:IsA("Tool") then return t end
+    end
+    return nil
+end
+
+local function countFloppaFood()
+    local n = 0
+    local ch = getChar()
+    local bp = lp and lp:FindFirstChild("Backpack")
+    local function scan(container)
+        if not container then return end
+        for _,t in ipairs(container:GetChildren()) do
+            if t:IsA("Tool") and t.Name == "Floppa Food" then n = n + 1 end
+        end
+    end
+    scan(ch)
+    scan(bp)
+    return n
+end
+
+local function hasBabyBowl()
+    local u = Workspace:FindFirstChild("Unlocks")
+    return u and u:FindFirstChild("Baby Bowl") ~= nil
+end
+
+local function hasBabyFloppa()
+    local u = Workspace:FindFirstChild("Unlocks")
+    if u and u:FindFirstChild("Baby Floppa") ~= nil then return true end
+    for _,d in ipairs(Workspace:GetChildren()) do
+        if d:IsA("Model") and string.lower(d.Name):find("baby") and d:FindFirstChildOfClass("Humanoid") then
+            return true
+        end
+    end
+    return false
+end
+
+local function getBabyBowlPrompt()
+    local u = Workspace:FindFirstChild("Unlocks")
+    local bowl = u and u:FindFirstChild("Baby Bowl")
+    if not bowl then return nil end
+    for _,d in ipairs(bowl:GetDescendants()) do
+        if d:IsA("ProximityPrompt") then return d end
+    end
+    return nil
+end
+
+local function ensureFloppaFood()
+    if countFloppaFood() > 0 then return true end
+    local remote = getEvent("Unlock")
+    if not remote then return false end
+    local money = getMoney() or 0
+    if money < 50 then return false end
+    pcall(function() remote:FireServer("Floppa Food", "the_interwebs") end)
+    task.wait(0.2)
+    return countFloppaFood() > 0
+end
+
+local function doPet()
+    local floppa = getFloppa()
+    local fhrp = floppa and floppa:FindFirstChild("HumanoidRootPart")
+    local pp = fhrp and fhrp:FindFirstChildOfClass("ProximityPrompt")
+    if not pp then return false end
+
+    local hum = getHum()
+    local hrp = getHRP()
+
+    -- if its in feed mode just unequip lol
+    local action = string.lower(tostring(pp.ActionText or ""))
+    local obj = tostring(pp.ObjectText or "")
+    if not (action:find("pet") or obj == "Refill Happiness") then
+        if hum then pcall(function() hum:UnequipTools() end) task.wait(0.05) end
+    end
+
+    local oldCF = hrp and hrp.CFrame
+    local farAsHell = hrp and fhrp and ((hrp.Position - fhrp.Position).Magnitude > 12)
+
+    if farAsHell and hrp and fhrp then
+        pcall(function() hrp.CFrame = fhrp.CFrame * CFrame.new(0, 0, 3) end)
+        task.wait(0.2)
+    end
+
+    local petSound = fhrp and fhrp:FindFirstChild("Pet")
+    local heard = false
+    local conn
+    if petSound then
+        conn = petSound.Played:Connect(function()
+            heard = true
+        end)
+    end
+
+    local ok = firePPInstant(pp)
+
+    -- wait a bit for server/sound, stop when we hear pet sound
+    local t0 = os.clock()
+    while os.clock() - t0 < 0.8 do
+        if heard then break end
+        task.wait(0.05)
+    end
+
+    if conn then conn:Disconnect() end
+
+    restoreCharControl()
+    task.wait(0.35)
+    if farAsHell and hrp and oldCF then
+        pcall(function() hrp.CFrame = oldCF end)
+    end
+    restoreCharControl()
+    task.wait(0.25)
+
+    return ok, heard
+end
+
+local function doFeed(state)
+    local hunger = getHunger()
+    if hunger == nil then return false, "Hunger not found" end
+    if hunger > (state.feedThreshold or 30) then
+        return false, "Hunger above threshold"
+    end
+    local ch = getChar()
+    local hum = getHum()
+    local hrp = getHRP()
+    if not ch or not hum or not hrp then return false, "Character not ready" end
+
+    local tool = findFloppaFoodTool()
+    if not tool then return false, "No Floppa Food in backpack" end
+
+    local bowlModel = Workspace:FindFirstChild("Key Parts") and Workspace["Key Parts"]:FindFirstChild("Bowl")
+    if not bowlModel then return false, "Bowl not found" end
+    local bowlPP = nil
+    for _,d in ipairs(bowlModel:GetDescendants()) do
+        if d:IsA("ProximityPrompt") then bowlPP = d break end
+    end
+    if not bowlPP then return false, "Bowl prompt not found" end
+
+    local beforeCount = countFloppaFood()
+    if tool.Parent ~= ch then
+        pcall(function() hum:EquipTool(tool) end)
+        task.wait(0.1)
+    end
+
+    local bowlPart = bowlModel:FindFirstChild("Part") or bowlModel:FindFirstChildWhichIsA("BasePart")
+    local oldCF = hrp.CFrame
+    if bowlPart then
+        pcall(function() hrp.CFrame = bowlPart.CFrame * CFrame.new(0, 2, 0) end)
+        task.wait(0.05)
+    end
+
+    local ok, err = firePPInstant(bowlPP)
+    task.wait(0.2)
+    restoreCharControl()
+    if oldCF then pcall(function() hrp.CFrame = oldCF end) end
+    restoreCharControl()
+
+    local afterCount = countFloppaFood()
+    if afterCount < beforeCount then
+        state.bowlHasFood = true
+        state.lastBowlFillAt = os.clock()
+        return ok, "Floppa Food placed in bowl " .. tostring(beforeCount) .. "->" .. tostring(afterCount)
+    end
+    return ok, err or ("Fill Bowl fired, hunger " .. tostring(hunger))
+end
+
+local function doCleanPoop()
+    local cleaned = 0
+    for _,d in ipairs(Workspace:GetChildren()) do
+        if d.Name == "Poop" and d:IsA("Model") then
+            pcall(function() d:Destroy() end)
+            cleaned = cleaned + 1
+        end
+    end
+    -- also clean poop inside litter box if any appears as named Poop model
+    local lb = Workspace:FindFirstChild("Key Parts") and Workspace["Key Parts"]:FindFirstChild("Litter Box")
+    if lb then
+        for _,d in ipairs(lb:GetChildren()) do
+            if d.Name == "Poop" and d:IsA("Model") then
+                pcall(function() d:Destroy() end)
+                cleaned = cleaned + 1
+            end
+        end
+    end
+    return cleaned, nil
+end
+
+function M.Attach(arg1, arg2)
+    local ctx = arg2 or arg1 or {}
+    if type(ctx) ~= "table" then ctx = {} end
+    local tab = ctx.tab
+    local win = ctx.window
+    if type(tab) ~= "table" then return nil, "tab required" end
+
+    local gg = (type(getgenv) == "function" and getgenv()) or _G
+    gg.__RAF2_KILL = (gg.__RAF2_KILL or 0) + 1
+    local myKill = gg.__RAF2_KILL
+
+    local state = {
+        autoClick = false,
+        autoCollectBags = false,
+        autoCollectMoney = false,
+        autoFeed = false,
+        autoPet = false,
+        autoCleanPoop = false,
+        autoRent = false,
+        autoSave = false,
+        autoBuy = false,
+        autoMeteor = false,
+        autoSeeds = false,
+        antiOuch = false,
+        autoPlant = false,
+        autoWater = false,
+        autoHarvest = false,
+        plantNone = true,
+        plantSeeds = {},
+        feedThreshold = 30,
+        lastAction = "-",
+        lastError = "",
+        bought = 0,
+        lastPetAt = 0,
+        lastFeedAt = 0,
+        lastSaveAt = 0,
+        bowlHasFood = false,
+        trashSeeds = {
+            ["Catnip Seed"] = false,
+            ["Mushroom Seed"] = false,
+            ["Beanstalk Seed"] = false,
+        },
+        trashOtherSeeds = false,
+    }
+
+    local function setStatus(text)
+        state.lastAction = tostring(text or "-")
+    end
+
+    local mutedSounds = setmetatable({}, {__mode="k"})
+
+    do
+        local hm = hookmetamethod
+        local gnm = getnamecallmethod
+        if type(hm) == "function" and type(gnm) == "function" then
+            pcall(function()
+                local old
+                old = hm(game, "__namecall", function(self, ...)
+                    local m = gnm()
+                    if mutedSounds[self] and (m == "Play" or m == "play") then
+                        return nil
+                    end
+                    if m == "PlayLocalSound" and typeof(self) == "Instance" and self:IsA("SoundService") then
+                        local snd = ...
+                        if snd and mutedSounds[snd] then
+                            return nil
+                        end
+                    end
+                    return old(self, ...)
+                end)
+            end)
+        end
+    end
+
+    -- also hook ReplicatedStorage.Modules.Sound.Play for UI/click sounds
+    do
+        local ok, soundMod = pcall(function()
+            local RS = game:GetService("ReplicatedStorage")
+            local m = RS:FindFirstChild("Modules") and RS.Modules:FindFirstChild("Sound")
+            if m then return require(m) end
+            return nil
+        end)
+        if ok and type(soundMod) == "table" and type(soundMod.Play) == "function" then
+            local oldPlay = soundMod.Play
+            soundMod.Play = function(name, ...)
+                local n = string.lower(tostring(name))
+                if state.autoClick and (n == "click" or n == "swoosh" or n == "splat") then
+                    return nil
+                end
+                if (state.autoCollectMoney or state.autoCollectBags) and (n == "ching" or n == "click") then
+                    return nil
+                end
+                return oldPlay(name, ...)
+            end
+        end
+    end
+
+    local function shutSound(s)
+        if not s or not s:IsA("Sound") then return end
+        if mutedSounds[s] then
+            pcall(function() s.Volume = 0 s.Playing = false end)
+            return
+        end
+        mutedSounds[s] = true
+        pcall(function()
+            s.Volume = 0
+            s.Playing = false
+        end)
+        pcall(function()
+            s.Played:Connect(function()
+                pcall(function()
+                    s.Volume = 0
+                    s.Playing = false
+                    s.TimePosition = 0
+                end)
+            end)
+        end)
+        pcall(function()
+            s:GetPropertyChangedSignal("Playing"):Connect(function()
+                if s.Playing then
+                    pcall(function() s.Volume = 0 s.Playing = false s.TimePosition = 0 end)
+                end
+            end)
+        end)
+    end
+
+    local function muteFloppaClickSounds()
+        local floppa = getFloppa()
+        if not floppa then return end
+        for _,d in ipairs(floppa:GetDescendants()) do
+            if d:IsA("Sound") then
+                local n = string.lower(d.Name)
+                if n == "mouse click" or n == "clicksfx" then
+                    shutSound(d)
+                end
+            end
+        end
+    end
+
+    local function muteMoneySounds()
+        local floppa = getFloppa()
+        if floppa then
+            for _,d in ipairs(floppa:GetDescendants()) do
+                if d:IsA("Sound") then
+                    local n = string.lower(d.Name)
+                    if n == "dolladollabills" or n:find("cash") or n:find("money") or n:find("coin") then
+                        shutSound(d)
+                    end
+                end
+            end
+        end
+        for _,p in ipairs(Workspace:GetChildren()) do
+            if p:IsA("BasePart") then
+                local n = string.lower(p.Name)
+                if n == "money" or n == "cash" or n:find("bag",1,true) then
+                    for _,s in ipairs(p:GetDescendants()) do
+                        if s:IsA("Sound") then shutSound(s) end
+                    end
+                end
+            end
+        end
+    end
+
+    local function doTap()
+        local floppa = getFloppa()
+        if not floppa then state.lastError = "Floppa not found" return end
+        muteFloppaClickSounds()
+        local okAny = false
+        local function clickModel(model)
+            if not model then return end
+            local cd = model:FindFirstChildOfClass("ClickDetector") or model:FindFirstChild("ClickDetector", true)
+            if cd and fireclickdetector then
+                local ok = pcall(function() fireclickdetector(cd) end)
+                if ok then okAny = true end
+            end
+        end
+        clickModel(floppa)
+        -- also tap baby floppas
+        local u = Workspace:FindFirstChild("Unlocks")
+        if u then
+            for _,d in ipairs(u:GetChildren()) do
+                if d:IsA("Model") and string.lower(d.Name):find("baby floppa") then
+                    clickModel(d)
+                end
+            end
+        end
+        for _,d in ipairs(Workspace:GetChildren()) do
+            if d:IsA("Model") and string.lower(d.Name):find("baby floppa") then
+                clickModel(d)
+            end
+        end
+        if okAny then state.lastError = "" setStatus("Tapped") else state.lastError = "ClickDetector not found" end
+    end
+
+    local function collectMoneyDrops(includeBagsOnly)
+        local hrp = getHRP()
+        if not hrp then state.lastError = "No HRP" return 0 end
+        muteMoneySounds()
+        local n = 0
+        for _,d in ipairs(Workspace:GetChildren()) do
+            if d:IsA("BasePart") then
+                local name = string.lower(d.Name)
+                local isMoney = name == "money" or name == "cash"
+                local isBag = name:find("bag", 1, true) ~= nil
+                local isRent = name == "rent"
+                local match = (includeBagsOnly and (isBag or isRent)) or ((not includeBagsOnly) and (isMoney or isBag or isRent))
+                if match and firetouchinterest then
+                    pcall(function()
+                        firetouchinterest(hrp, d, 0)
+                        firetouchinterest(hrp, d, 1)
+                    end)
+                    n = n + 1
+                end
+            end
+        end
+        if n > 0 then state.lastError = "" setStatus((includeBagsOnly and "Collected bags: " or "Collected money: ") .. tostring(n)) end
+        return n
+    end
+
+    local function doRent()
+        local did = 0
+        for _,name in ipairs({"Collect Rent", "Collect Rent 2", "Raise Rent", "Raise Rent 2"}) do
+            local ev = getEvent(name)
+            if ev then
+                local ok = pcall(function() ev:FireServer() end)
+                if ok then did = did + 1 end
+            end
+        end
+        -- collect physical rent bag in world (Name = Rent)
+        local hrp = getHRP()
+        if hrp and firetouchinterest then
+            for _,d in ipairs(Workspace:GetChildren()) do
+                if d:IsA("BasePart") and string.lower(d.Name) == "rent" then
+                    pcall(function()
+                        firetouchinterest(hrp, d, 0)
+                        firetouchinterest(hrp, d, 1)
+                    end)
+                    did = did + 1
+                end
+            end
+        end
+        if did > 0 then state.lastError = "" setStatus("Rent: " .. tostring(did)) end
+        return did
+    end
+
+    local function grabMeteorites()
+        local hrp = getHRP()
+        local got = 0
+
+        for _,d in ipairs(Workspace:GetDescendants()) do
+            local n = string.lower(d.Name)
+            if n:find("meteor") then
+                if d:IsA("BasePart") and hrp and firetouchinterest then
+                    pcall(function()
+                        firetouchinterest(hrp, d, 0)
+                        firetouchinterest(hrp, d, 1)
+                    end)
+                    got = got + 1
+                elseif d:IsA("ProximityPrompt") then
+                    firePPInstant(d)
+                    got = got + 1
+                elseif d:IsA("ClickDetector") and fireclickdetector then
+                    pcall(function() fireclickdetector(d) end)
+                    got = got + 1
+                elseif d:IsA("Model") then
+                    local pp = d:FindFirstChildWhichIsA("ProximityPrompt", true)
+                    local cd = d:FindFirstChildWhichIsA("ClickDetector", true)
+                    local part = d.PrimaryPart or d:FindFirstChildWhichIsA("BasePart")
+                    if pp then
+                        firePPInstant(pp)
+                        got = got + 1
+                    elseif cd and fireclickdetector then
+                        pcall(function() fireclickdetector(cd) end)
+                        got = got + 1
+                    elseif part and hrp and firetouchinterest then
+                        pcall(function()
+                            firetouchinterest(hrp, part, 0)
+                            firetouchinterest(hrp, part, 1)
+                        end)
+                        got = got + 1
+                    end
+                end
+            end
+        end
+
+        if got > 0 then
+            setStatus("Meteor loot: " .. tostring(got))
+        end
+        return got
+    end
+
+    local function shouldTrashSeed(name)
+        if state.trashSeeds[name] ~= nil then
+            return state.trashSeeds[name]
+        end
+        return state.trashOtherSeeds == true
+    end
+
+    local function trashSeedTool(tool)
+        local hrp = getHRP()
+        local hum = getHum()
+        local trash = Workspace:FindFirstChild("Key Parts") and Workspace["Key Parts"]:FindFirstChild("Trashcan")
+        local pp = trash and trash:FindFirstChildWhichIsA("ProximityPrompt")
+        if not hrp or not hum or not trash or not pp or not tool then return false end
+
+        local oldCF = hrp.CFrame
+        if tool.Parent ~= getChar() then
+            pcall(function() hum:EquipTool(tool) end)
+            task.wait(0.1)
+        end
+
+        pcall(function() hrp.CFrame = trash.CFrame * CFrame.new(0, 2, 0) end)
+        task.wait(0.1)
+        pp.MaxActivationDistance = 1000
+        pp.HoldDuration = 0
+        fireproximityprompt(pp)
+        task.wait(0.3)
+        pcall(function() hrp.CFrame = oldCF end)
+
+        local bp = lp and lp:FindFirstChild("Backpack")
+        local still = (bp and bp:FindFirstChild(tool.Name)) or (getChar() and getChar():FindFirstChild(tool.Name))
+        return still == nil
+    end
+
+    local function collectSeeds()
+        if not state.autoSeeds then return 0 end
+        local hrp = getHRP()
+        if not hrp then return 0 end
+
+        local seedsFolder = Workspace:FindFirstChild("Seeds")
+        local got = 0
+        if seedsFolder then
+            for _,s in ipairs(seedsFolder:GetChildren()) do
+                if not state.autoSeeds then break end
+                if s:IsA("BasePart") then
+                    local pp = s:FindFirstChildWhichIsA("ProximityPrompt")
+                    if pp then
+                        local old = hrp.CFrame
+                        pcall(function() hrp.CFrame = s.CFrame * CFrame.new(0, 2, 0) end)
+                        task.wait(0.08)
+                        pp.MaxActivationDistance = 1000
+                        pp.HoldDuration = 0
+                        for _ = 1, 6 do
+                            if not state.autoSeeds then break end
+                            pcall(function() fireproximityprompt(pp) end)
+                            task.wait(0.05)
+                        end
+                        task.wait(0.15)
+                        pcall(function() hrp.CFrame = old end)
+                        got = got + 1
+                        task.wait(0.05)
+                    end
+                end
+            end
+        end
+
+        -- trash unwanted seed tools
+        local bp = lp and lp:FindFirstChild("Backpack")
+        local ch = getChar()
+        local function scan(cont)
+            if not cont then return end
+            for _,t in ipairs(cont:GetChildren()) do
+                if t:IsA("Tool") and string.find(string.lower(t.Name), "seed", 1, true) then
+                    if shouldTrashSeed(t.Name) then
+                        trashSeedTool(t)
+                    end
+                end
+            end
+        end
+        scan(bp)
+        scan(ch)
+
+        if got > 0 then
+            setStatus("Seeds: " .. tostring(got))
+        end
+        return got
+    end
+
+    local antiOuchConn
+    local function applyAntiOuch()
+        local hum = getHum()
+        if not hum then return end
+
+        pcall(function()
+            hum.MaxHealth = math.max(hum.MaxHealth, 100)
+            hum.Health = hum.MaxHealth
+        end)
+
+        pcall(function()
+            hum.BreakJointsOnDeath = false
+        end)
+
+        pcall(function()
+            hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+        end)
+
+        if not antiOuchConn then
+            antiOuchConn = hum.HealthChanged:Connect(function()
+                if not state.antiOuch then return end
+                local h = getHum()
+                if not h then return end
+                if h.Health < h.MaxHealth then
+                    pcall(function() h.Health = h.MaxHealth end)
+                end
+            end)
+        end
+    end
+
+    local function nukeExplosions(d)
+        if not d then return end
+        if d:IsA("Explosion") then
+            pcall(function()
+                d.BlastRadius = 0
+                d.BlastPressure = 0
+                d.Visible = false
+            end)
+        end
+    end
+
+    local function doSave(force)
+        local now = os.clock()
+        if (not force) and (now - (state.lastSaveAt or 0)) < 10 then return end
+        local ev = getEvent("Save")
+        if not ev then state.lastError = "Save remote not found" return end
+        local ok, err = pcall(function() ev:FireServer() end)
+        if ok then state.lastSaveAt = now; state.lastError = "" setStatus("Saved") else state.lastError = tostring(err) end
+    end
+
+    local function doFeedAction()
+        local now = os.clock()
+        if (now - (state.lastFeedAt or 0)) < 5 then return end
+
+        local did = false
+        local hunger = getHunger()
+        if hunger ~= nil and hunger <= state.feedThreshold then
+            local ok, msg = doFeed(state)
+            if ok then
+                state.lastError = ""
+                setStatus(tostring(msg))
+                did = true
+            else
+                state.lastError = tostring(msg)
+            end
+        end
+
+        -- Baby Bowl: if exists and Floppa has children, buy/fill food
+        if hasBabyBowl() and hasBabyFloppa() then
+            local babyPP = getBabyBowlPrompt()
+            if babyPP then
+                local haveFood = countFloppaFood() > 0
+                if not haveFood then
+                    haveFood = ensureFloppaFood()
+                end
+                local tool = findFloppaFoodTool()
+                local ch = getChar()
+                local hum = getHum()
+                local hrp = getHRP()
+                if haveFood and tool and ch and hum and hrp then
+                    if tool.Parent ~= ch then pcall(function() hum:EquipTool(tool) end) task.wait(0.1) end
+                    local bowlPart = babyPP.Parent
+                    local oldCF = hrp.CFrame
+                    if bowlPart and bowlPart:IsA("BasePart") then
+                        pcall(function() hrp.CFrame = bowlPart.CFrame * CFrame.new(0, 2, 0) end)
+                        task.wait(0.05)
+                    end
+                    local ok = firePPInstant(babyPP)
+                    task.wait(0.1)
+                    restoreCharControl()
+                    if oldCF then pcall(function() hrp.CFrame = oldCF end) end
+                    restoreCharControl()
+                    if ok then
+                        did = true
+                        state.lastError = ""
+                        setStatus("Baby Bowl filled")
+                    end
+                end
+            end
+        end
+
+        state.lastFeedAt = now
+        if (not did) and hunger ~= nil and hunger > state.feedThreshold then
+            state.lastError = ""
+            setStatus("Hunger ok: " .. tostring(hunger))
+        end
+    end
+
+    local function doPetAction()
+        local happiness = getHappiness()
+        if happiness ~= nil and happiness >= 30 then return end
+
+        local now = os.clock()
+        if (now - (state.lastPetAt or 0)) < 2 then return end
+
+        local beforeH = happiness
+        local ok, heardPet = doPet()
+        task.wait(0.5)
+        local afterH = getHappiness()
+
+        -- if nothing changed, wait 10s then try again
+        if beforeH ~= nil and afterH ~= nil and math.abs(afterH - beforeH) < 0.01 and (not heardPet) then
+            state.lastPetAt = os.clock() + 10
+        else
+            state.lastPetAt = os.clock()
+        end
+
+        if heardPet then
+            state.lastError = ""
+            setStatus("Pet ok")
+        elseif ok then
+            state.lastError = ""
+            setStatus("Pet fired")
+        else
+            state.lastError = "pet didnt work"
+        end
+    end
+
+    local function doCleanAction()
+        local n, err = doCleanPoop()
+        if err then
+            state.lastError = tostring(err)
+            return
+        end
+        if n > 0 then
+            state.lastError = ""
+            setStatus("Deleted poop: " .. tostring(n))
+        end
+    end
+
+    local function doBuy()
+        local items, err = getInterwebsItems()
+        if not items then state.lastError = tostring(err) return false end
+        local remote = getEvent("Unlock")
+        if not remote then
+            state.lastError = "Unlock remote not found"
+            return false
+        end
+        local unlocks = getUnlocksFolder()
+        local boughtAny = false
+        -- scan from beginning (cheapest first) so missed earlier items get bought first
+        for _,it in ipairs(items) do
+            if not state.autoBuy then break end
+            local name = it.Name
+            local price = tonumber(it.Price)
+            if name and price ~= nil and price >= 0 and (not it.Item) then
+                local ownedNow = unlocks and unlocks:FindFirstChild(name) ~= nil
+                local canRepeat = (it.OneTime == false)
+                if ((not ownedNow) or canRepeat) and requirementMet(it.Requirement, unlocks) then
+                    local isGold = it.Gold == true
+                    local cur = (isGold and getGold()) or (not isGold and getMoney()) or 0
+                    if cur >= price then
+                        local countBefore = 0
+                        if unlocks then
+                            for _,c in ipairs(unlocks:GetChildren()) do
+                                if c.Name == name then countBefore = countBefore + 1 end
+                            end
+                        end
+                        local ok, buyErr = pcall(function() remote:FireServer(name, "the_interwebs") end)
+                        if ok then
+                            task.wait(0.08)
+                            unlocks = getUnlocksFolder() or unlocks
+                            local countAfter = 0
+                            if unlocks then
+                                for _,c in ipairs(unlocks:GetChildren()) do
+                                    if c.Name == name then countAfter = countAfter + 1 end
+                                end
+                            end
+                            local curAfter = ((isGold and getGold()) or (not isGold and getMoney()) or cur)
+                            local nowOwned = unlocks and unlocks:FindFirstChild(name) ~= nil
+                            if (countAfter > countBefore) or (nowOwned and (not ownedNow)) or (curAfter < cur) then
+                                state.bought = state.bought + 1
+                                state.lastError = ""
+                                setStatus("Bought: " .. tostring(name))
+                                boughtAny = true
+                            else
+                                -- for repeatables, server may reject (limit/cooldown/etc); don't spam error forever
+                                if not canRepeat then
+                                    state.lastError = "Buy not confirmed: " .. tostring(name)
+                                end
+                            end
+                        else
+                            state.lastError = tostring(buyErr)
+                        end
+                    end
+                end
+            end
+        end
+        if not boughtAny then
+            state.lastError = ""
+            setStatus("Auto Buy: nothing to buy")
+        end
+        return boughtAny
+    end
+
+    tab:Label("Auto Functions")
+    tab:Toggle("Auto Tap", false, function(v) state.autoClick = v and true or false muteFloppaClickSounds() end)
+    tab:Toggle("Auto Collect Money Bags", false, function(v) state.autoCollectBags = v and true or false muteMoneySounds() end)
+    tab:Toggle("Auto Collect Money", false, function(v) state.autoCollectMoney = v and true or false muteMoneySounds() end)
+    tab:Toggle("Auto Fill Bowl", false, function(v) state.autoFeed = v and true or false end)
+    tab:Toggle("Auto Pet", false, function(v) state.autoPet = v and true or false end)
+    tab:Toggle("Auto Clean Poop", false, function(v) state.autoCleanPoop = v and true or false end)
+    tab:Toggle("Auto Rent", false, function(v) state.autoRent = v and true or false end)
+    tab:Toggle("Auto Save", false, function(v) state.autoSave = v and true or false end)
+    tab:Toggle("Auto Collect Meteorites", false, function(v) state.autoMeteor = v and true or false end)
+    tab:Toggle("Anti Ouch", false, function(v)
+        state.antiOuch = v and true or false
+        if state.antiOuch then
+            applyAntiOuch()
+            for _,d in ipairs(Workspace:GetDescendants()) do
+                nukeExplosions(d)
+            end
+        end
+    end)
+
+    tab:Label("Gardening")
+    tab:Toggle("Auto Collect Seeds", false, function(v) state.autoSeeds = v and true or false end)
+    tab:MultiDropdown("Seed Trash", {"Catnip Seed","Mushroom Seed","Beanstalk Seed","Other Seeds"}, {}, function(list)
+        local picked = {}
+        for _,v in ipairs(list or {}) do picked[tostring(v)] = true end
+        state.trashSeeds["Catnip Seed"] = picked["Catnip Seed"] == true
+        state.trashSeeds["Mushroom Seed"] = picked["Mushroom Seed"] == true
+        state.trashSeeds["Beanstalk Seed"] = picked["Beanstalk Seed"] == true
+        state.trashOtherSeeds = picked["Other Seeds"] == true
+    end)
+    tab:Toggle("Auto Plant", false, function(v) state.autoPlant = v and true or false end)
+    tab:MultiDropdown("Plant Seeds", {"None","Catnip Seed","Mushroom Seed","Beanstalk Seed","Carrot Seed","Lettuce Seed","Tomato Seed","Pumpkin Seed"}, {"None"}, function(list)
+        local picked = {}
+        for _,v in ipairs(list or {}) do picked[tostring(v)] = true end
+        state.plantNone = picked["None"] == true
+        state.plantSeeds = {}
+        for _,name in ipairs({"Catnip Seed","Mushroom Seed","Beanstalk Seed","Carrot Seed","Lettuce Seed","Tomato Seed","Pumpkin Seed"}) do
+            if picked[name] then table.insert(state.plantSeeds, name) end
+        end
+    end)
+    tab:Toggle("Auto Water", false, function(v) state.autoWater = v and true or false end)
+    tab:Toggle("Auto Harvest", false, function(v) state.autoHarvest = v and true or false end)
+
+    tab:Label("Shop")
+    tab:Toggle("Auto Buy", false, function(v) state.autoBuy = v and true or false end)
+
+    local running = true
+    local function spawnLoop(name, fn, interval)
+        task.spawn(function()
+            while running and gg.__RAF2_KILL == myKill do
+                local ok, err = pcall(fn)
+                if not ok then
+                    state.lastError = tostring(name) .. ": " .. tostring(err)
+                end
+                task.wait(interval)
+            end
+        end)
+    end
+
+
+    local function getMoodlet(name)
+        local floppa = getFloppa()
+        local moodlets = floppa and floppa:FindFirstChild("Moodlets")
+        local v = moodlets and moodlets:FindFirstChild(name)
+        if v and v:IsA("BoolValue") then return v.Value == true end
+        return false
+    end
+
+    local function findPromptByAction(objTextNeedle, actionNeedle)
+        objTextNeedle = string.lower(tostring(objTextNeedle or ""))
+        actionNeedle = string.lower(tostring(actionNeedle or ""))
+        for _,d in ipairs(Workspace:GetDescendants()) do
+            if d:IsA("ProximityPrompt") then
+                local obj = string.lower(tostring(d.ObjectText or ""))
+                local act = string.lower(tostring(d.ActionText or ""))
+                local nm = string.lower(d.Name)
+                if (objTextNeedle == "" or obj:find(objTextNeedle,1,true) or act:find(objTextNeedle,1,true) or nm:find(objTextNeedle,1,true))
+                and (actionNeedle == "" or act:find(actionNeedle,1,true) or obj:find(actionNeedle,1,true)) then
+                    return d
+                end
+            end
+        end
+        return nil
+    end
+
+    local function buyFromPrompt(prompt)
+        if not prompt then return false end
+        local hrp = getHRP()
+        if not hrp then return false end
+        local part = prompt.Parent
+        if not part or not part:IsA("BasePart") then
+            local m = prompt:FindFirstAncestorWhichIsA("Model")
+            part = m and (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart"))
+        end
+        local old = hrp.CFrame
+        if part and part:IsA("BasePart") then
+            pcall(function() hrp.CFrame = part.CFrame * CFrame.new(0, 2, 2) end)
+            task.wait(0.1)
+        end
+        prompt.MaxActivationDistance = 1000
+        prompt.HoldDuration = 0
+        local ok = pcall(function() fireproximityprompt(prompt) end)
+        task.wait(0.25)
+        pcall(function() hrp.CFrame = old end)
+        return ok
+    end
+
+    local function findTool(nameNeedle)
+        nameNeedle = string.lower(tostring(nameNeedle or ""))
+        local lp2 = Players.LocalPlayer
+        for _,cont in ipairs({lp2 and lp2:FindFirstChild("Backpack"), lp2 and lp2.Character}) do
+            if cont then
+                for _,t in ipairs(cont:GetChildren()) do
+                    if t:IsA("Tool") and string.lower(t.Name):find(nameNeedle,1,true) then
+                        return t
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function tryFeedToolToFloppa(toolNameNeedle)
+        local tool = findTool(toolNameNeedle)
+        local floppa = getFloppa()
+        local hrp = getHRP()
+        if not tool or not floppa or not hrp then return false end
+        local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+        pcall(function() if hum then hum:EquipTool(tool) end end)
+        task.wait(0.1)
+        local pp = floppa:FindFirstChildWhichIsA("ProximityPrompt", true)
+        if pp then
+            local old = hrp.CFrame
+            local part = floppa.PrimaryPart or floppa:FindFirstChildWhichIsA("BasePart")
+            if part then pcall(function() hrp.CFrame = part.CFrame * CFrame.new(0,2,2) end) end
+            task.wait(0.05)
+            pp.MaxActivationDistance = 1000
+            pp.HoldDuration = 0
+            pcall(function() fireproximityprompt(pp) end)
+            task.wait(0.2)
+            pcall(function() hrp.CFrame = old end)
+            return true
+        end
+        local cd = floppa:FindFirstChildOfClass("ClickDetector") or floppa:FindFirstChild("ClickDetector", true)
+        if cd and fireclickdetector then
+            pcall(function() fireclickdetector(cd) end)
+            return true
+        end
+        return false
+    end
+
+    local function getPlanters()
+        local out = {}
+        local seen = {}
+        local function addModel(m)
+            if typeof(m) ~= "Instance" or not m:IsA("Model") then return end
+            if seen[m] then return end
+            local plant = m:FindFirstChild("Plant")
+            local soil = m:FindFirstChild("Soil") or m:FindFirstChildWhichIsA("BasePart")
+            local prompt = nil
+            if soil then prompt = soil:FindFirstChildWhichIsA("ProximityPrompt") end
+            if not prompt then prompt = m:FindFirstChildWhichIsA("ProximityPrompt", true) end
+            if plant or prompt then
+                seen[m] = true
+                table.insert(out, {Model=m, Plant=plant, Soil=soil, Prompt=prompt})
+            end
+        end
+
+        local unlocks = Workspace:FindFirstChild("Unlocks")
+        if unlocks then
+            for _,m in ipairs(unlocks:GetChildren()) do
+                if m:IsA("Model") then
+                    local n = string.lower(m.Name)
+                    if n:find("planter",1,true) or n:find("plot",1,true) or n:find("pot",1,true) or n:find("garden",1,true) then
+                        addModel(m)
+                    end
+                end
+            end
+            -- also catch any model with Plant value
+            for _,d in ipairs(unlocks:GetDescendants()) do
+                if d:IsA("StringValue") and d.Name == "Plant" and d.Parent and d.Parent:IsA("Model") then
+                    addModel(d.Parent)
+                end
+            end
+        end
+        return out
+    end
+
+    local function planterOccupied(p)
+        if not p or not p.Model then return true end
+        local plant = p.Plant or p.Model:FindFirstChild("Plant")
+        if plant and plant:IsA("StringValue") and tostring(plant.Value) ~= "" then
+            return true
+        end
+        -- some setups use child model named after crop
+        for _,c in ipairs(p.Model:GetChildren()) do
+            if c:IsA("Model") then
+                local n = string.lower(c.Name)
+                if n:find("plant",1,true) or n:find("crop",1,true) or n:find("sprout",1,true) or n:find("tree",1,true) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function getOwnedSeedTools()
+        local out = {}
+        local lp2 = Players.LocalPlayer
+        for _,cont in ipairs({lp2 and lp2:FindFirstChild("Backpack"), lp2 and lp2.Character}) do
+            if cont then
+                for _,t in ipairs(cont:GetChildren()) do
+                    if t:IsA("Tool") and string.lower(t.Name):find("seed",1,true) then
+                        table.insert(out, t)
+                    end
+                end
+            end
+        end
+        return out
+    end
+
+    local function pickSeedTool()
+        local tools = getOwnedSeedTools()
+        if #tools == 0 then return nil end
+
+        local selected = state.plantSeeds or {}
+        local hasSelection = (not state.plantNone) and (#selected > 0)
+
+        local pool = {}
+        if hasSelection then
+            local wanted = {}
+            for _,n in ipairs(selected) do wanted[string.lower(tostring(n))] = true end
+            for _,t in ipairs(tools) do
+                if wanted[string.lower(t.Name)] then table.insert(pool, t) end
+            end
+        else
+            pool = tools
+        end
+
+        if #pool == 0 then return nil end
+        return pool[math.random(1, #pool)]
+    end
+
+    local function setCharNoCollide(on)
+        local c = getChar()
+        if not c then return end
+        for _,p in ipairs(c:GetDescendants()) do
+            if p:IsA("BasePart") then
+                p.CanCollide = not on
+            end
+        end
+    end
+
+    local function equipTool(tool)
+        local hum = getHum()
+        if not hum or not tool then return false end
+        pcall(function() hum:EquipTool(tool) end)
+        task.wait(0.1)
+        return true
+    end
+
+    local function firePlanterPrompt(p)
+        local prompt = p.Prompt
+        if (not prompt) and p.Soil then prompt = p.Soil:FindFirstChildWhichIsA("ProximityPrompt") end
+        if (not prompt) and p.Model then prompt = p.Model:FindFirstChildWhichIsA("ProximityPrompt", true) end
+        if not prompt then return false end
+        local hrp = getHRP()
+        if not hrp then return false end
+        local old = hrp.CFrame
+        setCharNoCollide(true)
+        local part = p.Soil or (p.Model and (p.Model.PrimaryPart or p.Model:FindFirstChildWhichIsA("BasePart")))
+        if part and part:IsA("BasePart") then
+            pcall(function() hrp.CFrame = part.CFrame * CFrame.new(0, 2, 0) end)
+            task.wait(0.1)
+        end
+        prompt.MaxActivationDistance = 1000
+        prompt.HoldDuration = 0
+        local ok = false
+        for _ = 1, 3 do
+            local one = pcall(function() fireproximityprompt(prompt) end)
+            ok = ok or one
+            task.wait(0.05)
+        end
+        task.wait(0.2)
+        pcall(function() hrp.CFrame = old end)
+        setCharNoCollide(false)
+        return ok
+    end
+
+    local function doAutoPlant()
+        if not state.autoPlant then return end
+        local seed = pickSeedTool()
+        if not seed then
+            state.lastError = "No seed to plant"
+            return
+        end
+        for _,p in ipairs(getPlanters()) do
+            if not state.autoPlant then return end
+            if not planterOccupied(p) then
+                equipTool(seed)
+                local ok = firePlanterPrompt(p)
+                if ok then
+                    setStatus("Planted: " .. tostring(seed.Name))
+                    state.lastError = ""
+                end
+                task.wait(0.3)
+                -- refresh tool ref (tool may be consumed)
+                seed = pickSeedTool()
+                if not seed then return end
+            end
+        end
+    end
+
+    local function doAutoWater()
+        if not state.autoWater then return end
+        local can = findTool("Watering Can")
+        if not can then
+            -- buy watering can from villager prompt
+            local prompt = Workspace:FindFirstChild("Village")
+            prompt = prompt and prompt:FindFirstChild("Villager")
+            prompt = prompt and prompt:FindFirstChild("HumanoidRootPart")
+            prompt = prompt and prompt:FindFirstChild("ProximityPrompt")
+
+            local hrp = getHRP()
+            if prompt and hrp then
+                local old = hrp.CFrame
+                setCharNoCollide(true)
+                local part = prompt.Parent
+                if part and part:IsA("BasePart") then
+                    pcall(function() hrp.CFrame = part.CFrame * CFrame.new(0, 2, 0) end)
+                    task.wait(0.1)
+                end
+                prompt.MaxActivationDistance = 1000
+                prompt.HoldDuration = 0
+                for _ = 1, 8 do
+                    if not state.autoWater then break end
+                    pcall(function() fireproximityprompt(prompt) end)
+                    task.wait(0.05)
+                end
+                task.wait(0.25)
+                pcall(function() hrp.CFrame = old end)
+                setCharNoCollide(false)
+            end
+
+            can = findTool("Watering Can")
+            if not can then
+                state.lastError = "No Watering Can"
+                return
+            end
+        end
+        for _,p in ipairs(getPlanters()) do
+            if not state.autoWater then return end
+            local plant = p.Plant or p.Model:FindFirstChild("Plant")
+            local watered = p.Model:FindFirstChild("Watered")
+            local growth = p.Model:FindFirstChild("Growth")
+            local hasPlant = plant and plant:IsA("StringValue") and tostring(plant.Value) ~= ""
+            local needsWater = watered and watered:IsA("IntValue") and watered.Value <= 0
+            local notDone = (not growth) or (growth:IsA("NumberValue") and growth.Value < 100)
+            if hasPlant and needsWater and notDone then
+                equipTool(can)
+                local ok = firePlanterPrompt(p)
+                if ok then
+                    setStatus("Watered plant")
+                    state.lastError = ""
+                end
+                task.wait(0.25)
+                can = findTool("Watering Can") or can
+            end
+        end
+    end
+
+    local function doAutoHarvest()
+        if not state.autoHarvest then return end
+        for _,p in ipairs(getPlanters()) do
+            if not state.autoHarvest then return end
+            local plant = p.Plant or p.Model:FindFirstChild("Plant")
+            local growth = p.Model:FindFirstChild("Growth")
+            local hasPlant = plant and plant:IsA("StringValue") and tostring(plant.Value) ~= ""
+            local ready = growth and growth:IsA("NumberValue") and growth.Value >= 100
+
+            -- also try harvest if prompt text says harvest
+            local prompt = p.Prompt or (p.Soil and p.Soil:FindFirstChildWhichIsA("ProximityPrompt")) or p.Model:FindFirstChildWhichIsA("ProximityPrompt", true)
+            local promptSaysHarvest = false
+            if prompt then
+                local a = string.lower(tostring(prompt.ActionText or ""))
+                local o = string.lower(tostring(prompt.ObjectText or ""))
+                promptSaysHarvest = a:find("harvest",1,true) ~= nil or o:find("harvest",1,true) ~= nil
+            end
+
+            if hasPlant and (ready or promptSaysHarvest) then
+                local ok = firePlanterPrompt(p)
+                if ok then
+                    setStatus("Harvested: " .. tostring(plant.Value))
+                    state.lastError = ""
+                end
+                task.wait(0.25)
+            end
+        end
+    end
+
+    -- mark sounds early so hook can block Play()
+    pcall(muteFloppaClickSounds)
+    pcall(muteMoneySounds)
+
+    spawnLoop("click", function()
+        if state.autoClick then
+            muteFloppaClickSounds()
+            doTap()
+        end
+    end, 0.05)
+    spawnLoop("bags", function()
+        if state.autoCollectBags then
+            muteMoneySounds()
+            collectMoneyDrops(true)
+        end
+    end, 0.15)
+    spawnLoop("money", function()
+        if state.autoCollectMoney then
+            muteMoneySounds()
+            collectMoneyDrops(false)
+        end
+    end, 0.15)
+    spawnLoop("feed", function() if state.autoFeed then doFeedAction() end end, 1)
+    spawnLoop("pet", function() if state.autoPet then doPetAction() end end, 1)
+    spawnLoop("clean", function() if state.autoCleanPoop then doCleanAction() end end, 1)
+    spawnLoop("rent", function() if state.autoRent then doRent() end end, 0.5)
+    spawnLoop("save", function() if state.autoSave then doSave(false) end end, 10)
+    spawnLoop("meteor", function() if state.autoMeteor then grabMeteorites() end end, 0.5)
+    spawnLoop("seeds", function() if state.autoSeeds then collectSeeds() end end, 1)
+    spawnLoop("plant", function() if state.autoPlant then doAutoPlant() end end, 2)
+    spawnLoop("water", function() if state.autoWater then doAutoWater() end end, 2)
+    spawnLoop("harvest", function() if state.autoHarvest then doAutoHarvest() end end, 2)
+    spawnLoop("ouch", function() if state.antiOuch then applyAntiOuch() end end, 0.25)
+    spawnLoop("buy", function() if state.autoBuy then doBuy() end end, 0.5)
+
+    -- mark sounds early so hook can block Play()
+    pcall(muteFloppaClickSounds)
+    pcall(muteMoneySounds)
+
+    spawnLoop("click", function()
+        if state.autoClick then
+            muteFloppaClickSounds()
+            doTap()
+        end
+    end, 0.05)
+    spawnLoop("bags", function()
+        if state.autoCollectBags then
+            muteMoneySounds()
+            collectMoneyDrops(true)
+        end
+    end, 0.15)
+    spawnLoop("money", function()
+        if state.autoCollectMoney then
+            muteMoneySounds()
+            collectMoneyDrops(false)
+        end
+    end, 0.15)
+    spawnLoop("feed", function() if state.autoFeed then doFeedAction() end end, 1)
+    spawnLoop("pet", function() if state.autoPet then doPetAction() end end, 1)
+    spawnLoop("clean", function() if state.autoCleanPoop then doCleanAction() end end, 1)
+    spawnLoop("rent", function() if state.autoRent then doRent() end end, 0.5)
+    spawnLoop("save", function() if state.autoSave then doSave(false) end end, 10)
+    spawnLoop("meteor", function() if state.autoMeteor then grabMeteorites() end end, 0.5)
+    spawnLoop("seeds", function() if state.autoSeeds then collectSeeds() end end, 1)
+    spawnLoop("plant", function() if state.autoPlant then doAutoPlant() end end, 2)
+    spawnLoop("water", function() if state.autoWater then doAutoWater() end end, 2)
+    spawnLoop("harvest", function() if state.autoHarvest then doAutoHarvest() end end, 2)
+    spawnLoop("ouch", function() if state.antiOuch then applyAntiOuch() end end, 0.25)
+    spawnLoop("buy", function() if state.autoBuy then doBuy() end end, 0.5)
+
+    do
+        local lastFishAt = 0
+        local lastCastAt = 0
+        local fishBusy = false
+
+        local function getRod()
+            local lp2 = Players.LocalPlayer
+            for _,cont in ipairs({lp2 and lp2.Character, lp2 and lp2:FindFirstChild("Backpack")}) do
+                if cont then
+                    local r = cont:FindFirstChild("Fishing Rod")
+                    if r and r:IsA("Tool") then return r end
+                end
+            end
+            return nil
+        end
+
+        local function ensureRod()
+            local rod = getRod()
+            if rod then return rod end
+            local store = Workspace:FindFirstChild("Village") and Workspace.Village:FindFirstChild("FishStore")
+            local npc = store and store:FindFirstChild("NPC")
+            local torso = npc and npc:FindFirstChild("Torso")
+            local prompt = torso and torso:FindFirstChild("ProximityPrompt")
+            if prompt then
+                buyFromPrompt(prompt)
+                task.wait(0.4)
+            end
+            return getRod()
+        end
+
+        local function doFish()
+            if not state.autoFish then return end
+            if fishBusy then return end
+            local now = os.clock()
+            if (now - lastFishAt) < 0.25 then return end
+            lastFishAt = now
+            fishBusy = true
+
+            local ok, err = pcall(function()
+                local rod = ensureRod()
+                if not rod then
+                    state.lastError = "No Fishing Rod"
+                    return
+                end
+
+                local hum = getHum()
+                local hrp = getHRP()
+                if not hum or not hrp then return end
+
+                -- equip rod but don't freeze movement
+                if rod.Parent ~= lp.Character then
+                    pcall(function() hum:EquipTool(rod) end)
+                    task.wait(0.15)
+                end
+
+                local water = Workspace:FindFirstChild("Water For Fishies")
+                local hook = rod:FindFirstChild("Hook")
+                local notifySound = rod:FindFirstChild("Notify", true)
+                local caughtSound = rod:FindFirstChild("Caught", true)
+                local notifGui = hook and hook:FindFirstChild("Notification")
+                local sparkles = hook and hook:FindFirstChild("Sparkles")
+
+                -- teleport to water if far (do NOT teleport back)
+                if water and hrp then
+                    local dist = (hrp.Position - water.Position).Magnitude
+                    if dist > 40 then
+                        pcall(function() hrp.CFrame = water.CFrame + Vector3.new(0, 6, -6) end)
+                        task.wait(0.1)
+                    end
+                end
+
+                -- cast if we haven't cast recently
+                if (os.clock() - lastCastAt) > 3 then
+                    pcall(function() rod:Activate() end)
+                    lastCastAt = os.clock()
+                    task.wait(0.2)
+                end
+
+                -- client signals that fish can be caught
+                local gotBite = false
+                local gotCatch = false
+                local conns = {}
+                if notifySound and notifySound:IsA("Sound") then
+                    table.insert(conns, notifySound.Played:Connect(function() gotBite = true end))
+                end
+                if caughtSound and caughtSound:IsA("Sound") then
+                    table.insert(conns, caughtSound.Played:Connect(function() gotCatch = true end))
+                end
+
+                local t0 = os.clock()
+                while os.clock() - t0 < 2 do
+                    if gotBite or gotCatch then break end
+                    if sparkles and sparkles:IsA("Sparkles") and sparkles.Enabled then
+                        gotBite = true
+                        break
+                    end
+                    if notifGui and notifGui:IsA("BillboardGui") then
+                        local lbl = notifGui:FindFirstChildWhichIsA("TextLabel", true)
+                        if lbl and lbl.Visible and tostring(lbl.Text) ~= "" then
+                            gotBite = true
+                            break
+                        end
+                    end
+                    task.wait(0.05)
+                end
+
+                if gotBite or gotCatch then
+                    -- reel when client shows catch is possible
+                    pcall(function() rod:Activate() end)
+                    setStatus(gotCatch and "Fish caught" or "Fish reeled")
+                    state.lastError = ""
+                    lastCastAt = 0 -- allow next cast
+                end
+
+                for _,c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+            end)
+
+            fishBusy = false
+            if not ok then
+                state.lastError = "Fish: " .. tostring(err)
+            end
+        end
+
+        spawnLoop("fish", doFish, 0.5)
+    end
+
+    -- explosion blocker (client side)
+    Workspace.DescendantAdded:Connect(function(d)
+        if state.antiOuch then nukeExplosions(d) end
+    end)
+
+    local function stopAll()
+        running = false
+        gg.__RAF2_KILL = (gg.__RAF2_KILL or 0) + 1
+    end
+
+    if ctx.STATE and type(ctx.STATE.onCleanup) == "function" then
+        ctx.STATE.onCleanup(stopAll)
+    end
+    if win and type(win) == "table" then
+        local oldDestroy = win.Destroy
+        if type(oldDestroy) == "function" then
+            win.Destroy = function(...)
+                stopAll()
+                return oldDestroy(...)
+            end
+        end
+    end
+
+    return { Tab = tab, Window = win, State = state }
+end
+
+return M
