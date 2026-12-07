@@ -1030,12 +1030,12 @@ function M.Attach(arg1, arg2)
         state.trashOtherSeeds = picked["Other Seeds"] == true
     end)
     tab:Toggle("Auto Plant", false, function(v) state.autoPlant = v and true or false end)
-    tab:MultiDropdown("Plant Seeds", {"None","Catnip Seed","Mushroom Seed","Beanstalk Seed","Carrot Seed","Lettuce Seed","Tomato Seed","Pumpkin Seed"}, {"None"}, function(list)
+    tab:MultiDropdown("Plant Seeds", {"None","Catnip Seed","Mushroom Seed","Fungal Spore","Beanstalk Seed","Carrot Seed","Lettuce Seed","Tomato Seed","Pumpkin Seed"}, {"None"}, function(list)
         local picked = {}
         for _,v in ipairs(list or {}) do picked[tostring(v)] = true end
         state.plantNone = picked["None"] == true
         state.plantSeeds = {}
-        for _,name in ipairs({"Catnip Seed","Mushroom Seed","Beanstalk Seed","Carrot Seed","Lettuce Seed","Tomato Seed","Pumpkin Seed"}) do
+        for _,name in ipairs({"Catnip Seed","Mushroom Seed","Fungal Spore","Beanstalk Seed","Carrot Seed","Lettuce Seed","Tomato Seed","Pumpkin Seed"}) do
             if picked[name] then table.insert(state.plantSeeds, name) end
         end
     end)
