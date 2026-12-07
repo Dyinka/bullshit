@@ -1019,7 +1019,7 @@ function M.Attach(arg1, arg2)
         end
     end)
 
-    tab:Label("Garden")
+    tab:Label("Gardening")
     tab:Toggle("Auto Collect Seeds", false, function(v) state.autoSeeds = v and true or false end)
     tab:MultiDropdown("Seed Trash", {"Catnip Seed","Mushroom Seed","Beanstalk Seed","Other Seeds"}, {}, function(list)
         local picked = {}
@@ -1316,6 +1316,13 @@ function M.Attach(arg1, arg2)
         if not state.autoWater then return end
         local can = findTool("Watering Can")
         if not can then
+            -- don't buy again if we already have it / already bought recently
+            local now = os.clock()
+            if (now - (state.lastCanBuyAt or 0)) < 10 then
+                state.lastError = "No Watering Can"
+                return
+            end
+
             -- buy watering can from villager prompt
             local prompt = Workspace:FindFirstChild("Village")
             prompt = prompt and prompt:FindFirstChild("Villager")
@@ -1335,6 +1342,8 @@ function M.Attach(arg1, arg2)
                 prompt.HoldDuration = 0
                 for _ = 1, 8 do
                     if not state.autoWater then break end
+                    -- stop spamming if can already appeared
+                    if findTool("Watering Can") then break end
                     pcall(function() fireproximityprompt(prompt) end)
                     task.wait(0.05)
                 end
@@ -1343,6 +1352,7 @@ function M.Attach(arg1, arg2)
                 setCharNoCollide(false)
             end
 
+            state.lastCanBuyAt = os.clock()
             can = findTool("Watering Can")
             if not can then
                 state.lastError = "No Watering Can"
@@ -1355,9 +1365,10 @@ function M.Attach(arg1, arg2)
             local watered = p.Model:FindFirstChild("Watered")
             local growth = p.Model:FindFirstChild("Growth")
             local hasPlant = plant and plant:IsA("StringValue") and tostring(plant.Value) ~= ""
-            local needsWater = watered and watered:IsA("IntValue") and watered.Value <= 0
-            local notDone = (not growth) or (growth:IsA("NumberValue") and growth.Value < 100)
-            if hasPlant and needsWater and notDone then
+            local isWatered = watered and ((watered:IsA("IntValue") or watered:IsA("NumberValue") or watered:IsA("BoolValue")) and tonumber(watered.Value) or 0) > 0
+            local isDone = growth and growth:IsA("NumberValue") and growth.Value >= 100
+            -- only water if plant exists, is not watered, and not finished
+            if hasPlant and (not isWatered) and (not isDone) then
                 equipTool(can)
                 local ok = firePlanterPrompt(p)
                 if ok then
